@@ -1,4 +1,5 @@
 #include "DreamSFXGraphAsset.h"
+#include "DreamSFXMetaSoundCapture.h"
 #include "DreamSFXGraphInstance.h"
 #include "DreamSFXGraphPreview.h"
 #include "MetasoundSource.h"
@@ -64,17 +65,23 @@ namespace DreamSFX::V2
                 auto Generator=Source->CreateSoundGenerator(Init,MoveTemp(Params));
                 if (!Generator) return false;
                 Generator->OnBeginGenerate();ON_SCOPE_EXIT{Generator->OnEndGenerate();Source->OnEndGenerate(Generator);};
+                FStereoMetaSoundCapture Reader(*Generator);
+                const int32 BlockFrames = Reader.GetBlockFrames();
+                if (!TestTrue(TEXT("Generator reports a native stereo block"), BlockFrames > 0)) return false;
+                TArray<float> Direct;
+                Direct.SetNumUninitialized(BlockFrames * 2);
                 const int32 Frames=FMath::RoundToInt(Graph->DurationSeconds*48000.);
-                float Peak=0;int32 Natural=0;TArray<float> Audio;Audio.Reserve(2*Frames+2048);
-                for (int32 At=0;At<Frames+2048&&!Generator->IsFinished();At+=256)
+                float Peak=0;int32 Natural=0;TArray<float> Audio;Audio.Reserve(2*(Frames+BlockFrames));
+                for (int32 At=0;At<Frames+4*BlockFrames&&!Generator->IsFinished();At+=BlockFrames)
                 {
-                    float A[512]={},B[512]={};Generator->GetNextBuffer(A,512,true);Natural+=Witness.Render(B,256);
-                    for (int32 I=0; I<512; ++I)
+                    const auto Block = Reader.Read();
+                    Natural += Witness.Render(Direct.GetData(), BlockFrames);
+                    for (int32 I=0; I<Block.Num(); ++I)
                     {
-                        if (!FMath::IsFinite(A[I])||A[I]!=B[I]||(At+I/2>=Frames&&A[I]!=0)) {AddError(Name+TEXT(" PCM or padding mismatch"));return false;}
-                        Peak=FMath::Max(Peak,FMath::Abs(A[I]));
+                        if (!FMath::IsFinite(Block[I])||Block[I]!=Direct[I]||(At+I/2>=Frames&&Block[I]!=0)) {AddError(Name+TEXT(" PCM or padding mismatch"));return false;}
+                        Peak=FMath::Max(Peak,FMath::Abs(Block[I]));
                     }
-                    Audio.Append(A,512);
+                    Audio.Append(Block);
                 }
                 if (!TestTrue(Name+TEXT(" finishes in bounds"),Natural==Frames&&Witness.IsFinished()&&Generator->IsFinished()&&Peak>1.e-5f&&Peak<1.f)) return false;
                 const FString Take=Variant?TEXT("B"):TEXT("A"), Base=Out/(Name+TEXT("-")+Take);

@@ -1,8 +1,8 @@
 #include "DreamSFXGraphAsset.h"
 #include "DreamSFXGraphInstance.h"
 #include "DreamSFXGraphPreview.h"
+#include "DreamSFXMetaSoundCapture.h"
 #include "MetasoundSource.h"
-#include "MetasoundOperatorSettings.h"
 #include "IAudioParameterTransmitter.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/AutomationTest.h"
@@ -80,13 +80,10 @@ namespace DreamSFX::V2
             const FString& Folder, const FString& Name, ETake Take, uint64 Id, int32 Frames, bool bCheckCore)
         {
             Source.InitResources();
-            const int32 Quantum = Source.GetOperatorSettings(Rate).GetNumFramesPerBlock();
-            const int32 Callback = Take == ETake::Half ? Rate/100 : 256;
-            if (Take == ETake::Half && !Test.TestTrue(TEXT("Game controls arrive on consistent MetaSound blocks"),
-                Quantum > 0 && Callback % Quantum == 0)) return false;
+            constexpr int32 ControlFrames = Rate / 100;
             FSoundGeneratorInitParams Init;
             Init.AudioDeviceID=0; Init.InstanceID=Init.AudioComponentId=Id;
-            Init.SampleRate=Rate; Init.NumChannels=2; Init.NumFramesPerCallback=Callback; Init.AudioMixerNumOutputFrames=Callback;
+            Init.SampleRate=Rate; Init.NumChannels=2; Init.NumFramesPerCallback=256; Init.AudioMixerNumOutputFrames=256;
             Init.GraphName=TEXT("Blast DSL capture");
             Audio::FParameterTransmitterInitParams TxInit;
             TxInit.AudioDeviceID=0; TxInit.InstanceID=Id; TxInit.SampleRate=Rate;
@@ -97,6 +94,11 @@ namespace DreamSFX::V2
             if (!Generator || !Tx) return false;
             Generator->OnBeginGenerate();
             ON_SCOPE_EXIT { Generator->OnEndGenerate(); Source.OnEndGenerate(Generator); };
+            FStereoMetaSoundCapture Reader(*Generator);
+            const int32 BlockFrames = Reader.GetBlockFrames();
+            if (!Test.TestTrue(TEXT("Generator reports a native stereo block"), BlockFrames > 0)) return false;
+            if (Take == ETake::Half && !Test.TestTrue(TEXT("Game controls arrive on consistent MetaSound blocks"),
+                ControlFrames % BlockFrames == 0)) return false;
             FGraphInstance Core;
             FString Error;
             if (bCheckCore && !Core.Prepare(Graph,Rate,Error)) {Test.AddError(Error);return false;}
@@ -112,15 +114,15 @@ namespace DreamSFX::V2
                 TArray<FAudioParameter> Update;Update.Emplace(TEXT("State"),FString(Value));return Tx->SetParameters(MoveTemp(Update));
             };
             const bool bFull = Frames==DurationFrames;
-            TArray<float> PCM, Buffer, Direct;
-            Buffer.SetNumUninitialized(Callback*2);Direct.SetNumUninitialized(Callback*2);
-            PCM.Reserve((Frames+2048)*2);
+            TArray<float> PCM, Direct;
+            Direct.SetNumUninitialized(BlockFrames*2);
+            PCM.Reserve((Frames+BlockFrames)*2);
             double Peak=0.,Delta=0.;
-            for(int32 At=0;At<Frames+(bFull?2048:0) && !Generator->IsFinished();At+=Callback)
+            for(int32 At=0;At<Frames+(bFull?4*BlockFrames:0) && !Generator->IsFinished();At+=BlockFrames)
             {
-                if(Take==ETake::Half)
+                if(Take==ETake::Half && At%ControlFrames==0)
                 {
-                    const int32 Tick=At/Callback;
+                    const int32 Tick=At/ControlFrames;
                     if(Tick==220 && !Number(TEXT("charge"),.5f))return false;
                     if(Tick==224 && (!Number(TEXT("pan"),float(96./(std::sqrt(292.)*20.)))||!State(TEXT("fall"))))return false;
                     if(Tick==260&&!State(TEXT("silence")))return false;
@@ -129,8 +131,8 @@ namespace DreamSFX::V2
                     if(Tick==384 && !Number(TEXT("broken"),90.f))return false;
                     if(Tick==1760 && !State(TEXT("")))return false;
                 }
-                Generator->GetNextBuffer(Buffer.GetData(),Buffer.Num(),true);
-                if(bCheckCore)Core.Render(Direct.GetData(),Callback);
+                const auto Buffer = Reader.Read();
+                if(bCheckCore)Core.Render(Direct.GetData(),BlockFrames);
                 for(int32 I=0;I<Buffer.Num();++I)
                 {
                     const float Sample=Buffer[I];
@@ -142,7 +144,7 @@ namespace DreamSFX::V2
                 PCM.Append(Buffer);
             }
             Test.AddInfo(FString::Printf(TEXT("DSFX_BLAST take=%s valid=%d returned=%d completion=%d operatorBlock=%d callback=%d peak=%.10g coreCompared=%d coreDelta=%.10g pulses=%u runes=%u embers=%u stones=%u"),
-                *Name,Frames,PCM.Num()/2,Generator->IsFinished(),Quantum,Callback,Peak,bCheckCore,Delta,
+                *Name,Frames,PCM.Num()/2,Generator->IsFinished(),BlockFrames,BlockFrames,Peak,bCheckCore,Delta,
                 Core.GetVoiceStarts(TEXT("pulse")),Core.GetVoiceStarts(TEXT("glyph")),Core.GetVoiceStarts(TEXT("ember")),Core.GetVoiceStarts(TEXT("stone"))));
             if(!Test.TestTrue(Name+TEXT(" spans the full request"),PCM.Num()>=2*Frames&&(!bFull||Generator->IsFinished())))return false;
             if(bCheckCore)

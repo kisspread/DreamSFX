@@ -1,4 +1,5 @@
 #include "DreamSFXGraphAsset.h"
+#include "DreamSFXMetaSoundCapture.h"
 #include "DreamSFXGraphInstance.h"
 #include "DreamSFXGraphPreview.h"
 #include "MetasoundSource.h"
@@ -96,13 +97,18 @@ namespace DreamSFX::V2
                 auto Generator=Source->CreateSoundGenerator(Init,MoveTemp(Params));
                 if(!Generator)return false;
                 Generator->OnBeginGenerate();ON_SCOPE_EXIT{Generator->OnEndGenerate();Source->OnEndGenerate(Generator);};
-                TArray<float> PCM;PCM.Reserve((MaxFrames+1024)*2);int32 Natural=0;float Delta=0,Peak=0;
-                for(int32 Frame=0;Frame<MaxFrames+2048&&!Generator->IsFinished();Frame+=256)
+                FStereoMetaSoundCapture Reader(*Generator);
+                const int32 BlockFrames = Reader.GetBlockFrames();
+                if (!TestTrue(TEXT("Generator reports a native stereo block"), BlockFrames > 0)) return false;
+                TArray<float> CoreBlock;
+                CoreBlock.SetNumUninitialized(BlockFrames * 2);
+                TArray<float> PCM;PCM.Reserve((MaxFrames+BlockFrames)*2);int32 Natural=0;float Delta=0,Peak=0;
+                for(int32 Frame=0;Frame<MaxFrames+4*BlockFrames&&!Generator->IsFinished();Frame+=BlockFrames)
                 {
-                    float A[512]={},B[512]={};Generator->GetNextBuffer(A,512,true);
-                    const int32 Count=Direct.Render(B,256);Natural+=Count;
-                    for(int32 I=0;I<512;++I){if(!FMath::IsFinite(A[I]))return false;Delta=FMath::Max(Delta,FMath::Abs(A[I]-B[I]));Peak=FMath::Max(Peak,FMath::Abs(A[I]));}
-                    PCM.Append(A,512);
+                    const auto Block = Reader.Read();
+                    Natural += Direct.Render(CoreBlock.GetData(), BlockFrames);
+                    for(int32 I=0;I<Block.Num();++I){if(!FMath::IsFinite(Block[I]))return false;Delta=FMath::Max(Delta,FMath::Abs(Block[I]-CoreBlock[I]));Peak=FMath::Max(Peak,FMath::Abs(Block[I]));}
+                    PCM.Append(Block);
                 }
                 AddInfo(FString::Printf(TEXT("DSFX_MUSIC case=%s take=%s natural=%d captured=%d maxDelta=%.10g peak=%.10g timeline=%d shards=%u"),
                     Case.Name,*Take,Natural,PCM.Num()/2,Delta,Peak,Graph->Timeline.Num(),Direct.GetVoiceStarts(TEXT("shard"))));

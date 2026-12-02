@@ -1,5 +1,6 @@
 #include "DreamSFXGraphAsset.h"
 #include "DreamSFXGraphInstance.h"
+#include "DreamSFXMetaSoundCapture.h"
 #include "Dom/JsonObject.h"
 #include "HAL/IConsoleManager.h"
 #include "IAudioParameterTransmitter.h"
@@ -111,14 +112,13 @@ namespace DreamSFX::V2
             if (Row->TryGetObjectField(TEXT("initial"), Settings) && !ParseParameters(**Settings, Initial)) return false;
 
             Source->InitResources();
-            const int32 BlockFrames = Source->GetOperatorSettings(Rate).GetNumFramesPerBlock();
-            if (BlockFrames <= 0) return false;
+            const int32 RequestedFrames = Source->GetOperatorSettings(Rate).GetNumFramesPerBlock();
             FSoundGeneratorInitParams Init;
             Init.InstanceID = Init.AudioComponentId = ++NextId;
             Init.AudioDeviceID = 0;
             Init.SampleRate = Rate;
             Init.NumChannels = 2;
-            Init.NumFramesPerCallback = Init.AudioMixerNumOutputFrames = BlockFrames;
+            Init.NumFramesPerCallback = Init.AudioMixerNumOutputFrames = RequestedFrames;
             Init.GraphName = TEXT("DreamSFX DSL Audition");
             FGraphInstance Core;
             TArray<float> CoreBlock;
@@ -132,7 +132,6 @@ namespace DreamSFX::V2
                     return false;
                 }
                 if (!ApplyParameters(Core, Initial)) return false;
-                CoreBlock.SetNumUninitialized(BlockFrames * 2);
                 Trace = TEXT("bank,voice,node,first_frame,end_frame\n");
                 Core.ObserveProgram({}, {}, [&](FName Bank, int32 Voice, FName Node, int64 Begin, int64 End)
                 {
@@ -148,9 +147,12 @@ namespace DreamSFX::V2
             if (!Tx || !Generator) return false;
             Generator->OnBeginGenerate();
             ON_SCOPE_EXIT { Generator->OnEndGenerate(); Source->OnEndGenerate(Generator); };
-            TArray<float> PCM, Block;
+            FStereoMetaSoundCapture Reader(*Generator);
+            const int32 BlockFrames = Reader.GetBlockFrames();
+            if (!TestTrue(TEXT("Generator reports a native stereo block"), BlockFrames > 0)) return false;
+            if (bTraceVoiceGates) CoreBlock.SetNumUninitialized(BlockFrames * 2);
+            TArray<float> PCM;
             PCM.Reserve((Frames + BlockFrames) * 2);
-            Block.SetNumUninitialized(BlockFrames * 2);
             int32 Tick = 0;
             float Peak = 0.f;
             for (int32 At = 0; At < Frames + BlockFrames * 8 && !Generator->IsFinished(); At += BlockFrames)
@@ -161,7 +163,7 @@ namespace DreamSFX::V2
                     if (bTraceVoiceGates && !ApplyParameters(Core, Update)) return false;
                     if (!Tx->SetParameters(MoveTemp(Update))) return false;
                 }
-                Generator->GetNextBuffer(Block.GetData(), Block.Num(), true);
+                const auto Block = Reader.Read();
                 if (bTraceVoiceGates)
                 {
                     Core.Render(CoreBlock.GetData(), BlockFrames);

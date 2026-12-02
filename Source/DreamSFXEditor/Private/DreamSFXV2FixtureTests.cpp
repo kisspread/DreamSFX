@@ -1,4 +1,5 @@
 #include "DreamSFXGraphInstance.h"
+#include "DreamSFXMetaSoundCapture.h"
 #include "DreamSFXSoundDocument.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
@@ -18,7 +19,7 @@ namespace DreamSFX::V2
     namespace
     {
         constexpr int32 FixtureRate = 48000;
-        constexpr int32 FixtureCallback = 256;
+        constexpr int32 CoreBlockFrames = 256;
 
         class FFixtureRecorder
         {
@@ -39,8 +40,8 @@ namespace DreamSFX::V2
                 TArray<float> Direct;
                 while (!Instance.IsFinished() && Direct.Num() <= UpperBound * 2)
                 {
-                    float Buffer[FixtureCallback * 2];
-                    const int32 Copied = Instance.Render(Buffer, FixtureCallback);
+                    float Buffer[CoreBlockFrames * 2];
+                    const int32 Copied = Instance.Render(Buffer, CoreBlockFrames);
                     if (Copied <= 0) break;
                     Direct.Append(Buffer, Copied * 2);
                 }
@@ -54,21 +55,20 @@ namespace DreamSFX::V2
                 Params.InstanceID = NextInstance++;
                 Params.SampleRate = FixtureRate;
                 Params.NumChannels = 2;
-                Params.NumFramesPerCallback = FixtureCallback;
-                Params.AudioMixerNumOutputFrames = FixtureCallback;
+                Params.NumFramesPerCallback = CoreBlockFrames;
+                Params.AudioMixerNumOutputFrames = CoreBlockFrames;
                 Params.GraphName = TEXT("DreamSFXV2.") + Id;
                 auto Generator = Source.CreateSoundGenerator(Params, TArray<FAudioParameter>());
                 if (!Test.TestTrue(Id + TEXT(" built a real MetaSound generator"), Generator.IsValid())) return false;
                 Generator->OnBeginGenerate();
                 ON_SCOPE_EXIT { Generator->OnEndGenerate(); Source.OnEndGenerate(Generator); };
 
+                FStereoMetaSoundCapture Reader(*Generator);
+                const int32 BlockFrames = Reader.GetBlockFrames();
+                if (!Test.TestTrue(Id + TEXT(" has a native stereo block"), BlockFrames > 0)) return false;
                 TArray<float> Capture;
-                for (int32 At = 0; At < UpperBound + FixtureCallback * 4 && !Generator->IsFinished(); At += FixtureCallback)
-                {
-                    float Buffer[FixtureCallback * 2] = {};
-                    Generator->GetNextBuffer(Buffer, UE_ARRAY_COUNT(Buffer), true);
-                    Capture.Append(Buffer, UE_ARRAY_COUNT(Buffer));
-                }
+                for (int32 At = 0; At < UpperBound + BlockFrames * 4 && !Generator->IsFinished(); At += BlockFrames)
+                    Capture.Append(Reader.Read());
                 if (!Test.TestTrue(Id + TEXT(" generator naturally finished"),
                     Generator->IsFinished() && Capture.Num() >= Direct.Num())) return false;
                 if (!Test.TestTrue(Id + TEXT(" MetaSound matches core at offset zero"),

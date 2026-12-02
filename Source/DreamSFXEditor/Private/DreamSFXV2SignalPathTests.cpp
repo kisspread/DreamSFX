@@ -1,6 +1,7 @@
 #include "DreamSFXGraphCompiler.h"
 #include "DreamSFXGraphInstance.h"
 #include "DreamSFXGraphPreview.h"
+#include "DreamSFXMetaSoundCapture.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "MetasoundSource.h"
@@ -17,13 +18,14 @@ namespace DreamSFX::V2
     namespace
     {
         constexpr int32 SampleRate = 48000;
-        constexpr int32 CallbackFrames = 256;
+        constexpr int32 MixerFrames = 256;
 
-        TArray<float> CaptureGraph(FAutomationTestBase& Test, FGraphPtr Graph, const TCHAR* Name, int32 Frames)
+        TArray<float> CaptureGraph(FAutomationTestBase& Test, FGraphPtr Graph, const TCHAR* Name, int32 Frames,
+            int32 Rate = SampleRate)
         {
             FString Error;
             FGraphInstance Core;
-            if (!Core.Prepare(Graph, SampleRate, Error)) { Test.AddError(Error); return {}; }
+            if (!Core.Prepare(Graph, Rate, Error)) { Test.AddError(Error); return {}; }
             TArray<float> Direct;
             Direct.SetNumZeroed(Frames * 2);
             int32 Written = 0;
@@ -43,22 +45,21 @@ namespace DreamSFX::V2
             Params.AudioDeviceID = 0;
             Params.AudioComponentId = 986403;
             Params.InstanceID = 986403;
-            Params.SampleRate = SampleRate;
+            Params.SampleRate = Rate;
             Params.NumChannels = 2;
-            Params.NumFramesPerCallback = CallbackFrames;
-            Params.AudioMixerNumOutputFrames = CallbackFrames;
+            Params.NumFramesPerCallback = MixerFrames;
+            Params.AudioMixerNumOutputFrames = MixerFrames;
             Params.GraphName = Name;
             auto Generator = Source->CreateSoundGenerator(Params, TArray<FAudioParameter>());
             if (!Test.TestTrue(TEXT("MetaSound generator created"), Generator.IsValid())) return {};
             Generator->OnBeginGenerate();
             ON_SCOPE_EXIT { Generator->OnEndGenerate(); Source->OnEndGenerate(Generator); };
+            FStereoMetaSoundCapture Reader(*Generator);
+            const int32 BlockFrames = Reader.GetBlockFrames();
+            if (!Test.TestTrue(TEXT("Generator reports a native stereo block"), BlockFrames > 0)) return {};
             TArray<float> Audio;
-            for (int32 At = 0; At < Frames + CallbackFrames * 4 && !Generator->IsFinished(); At += CallbackFrames)
-            {
-                float Buffer[CallbackFrames * 2] = {};
-                Generator->GetNextBuffer(Buffer, UE_ARRAY_COUNT(Buffer), true);
-                Audio.Append(Buffer, UE_ARRAY_COUNT(Buffer));
-            }
+            for (int32 At = 0; At < Frames + BlockFrames * 4 && !Generator->IsFinished(); At += BlockFrames)
+                Audio.Append(Reader.Read());
             if (!Test.TestTrue(TEXT("MetaSound naturally finishes"), Generator->IsFinished() && Audio.Num() >= Direct.Num())) return {};
             Test.TestTrue(TEXT("Core and MetaSound PCM are bit identical"),
                 FMemory::Memcmp(Direct.GetData(), Audio.GetData(), Direct.Num() * sizeof(float)) == 0);
@@ -75,8 +76,8 @@ namespace DreamSFX::V2
             Test.TestTrue(TEXT("Original comparison sound is finite, non-clipping and has zero transport padding"),
                 bValid && Peak > 0.f && Peak < 1.f);
             Audio.SetNum(Frames * 2, EAllowShrinking::No);
-            Test.AddInfo(FString::Printf(TEXT("DSFX_SIGNAL_PATH case=%s naturalFrames=%d peak=%.9f rmsDb=%.9f"),
-                Name, Frames, Peak, 10. * FMath::LogX(10., Energy / Audio.Num())));
+            Test.AddInfo(FString::Printf(TEXT("DSFX_SIGNAL_PATH case=%s naturalFrames=%d peak=%.9f rmsDb=%.9f rate=%d block=%d mixer=%d"),
+                Name, Frames, Peak, 10. * FMath::LogX(10., Energy / Audio.Num()), Rate, BlockFrames, MixerFrames));
             FString Output;
             if (FParse::Value(FCommandLine::Get(), TEXT("DreamSFXSignalPathOutput="), Output))
             {
@@ -88,6 +89,28 @@ namespace DreamSFX::V2
             return Audio;
         }
 
+    }
+
+    IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNativeBlockCaptureTest, "DreamSFX.V2.SignalPath.NativeBlockCapture",
+        EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+    bool FNativeBlockCaptureTest::RunTest(const FString&)
+    {
+        // A nonintegral number of blocks exercises the last partial signal and its zero padding.
+        constexpr int32 Frames = 10037;
+        const auto Sound = FGraphCompiler::Compile(TEXT(R"(sound test.native_block_capture
+preview 1 s
+bus signal { tone=sine(hz=413) -> out=gain(level=.125) }
+output signal.out
+)"));
+        if (!TestTrue(TEXT("Compile the test tone"), Sound.Graph.IsValid())) return false;
+        for (const int32 Rate : {44100, 48000, 96000})
+        {
+            auto Graph = MakeShared<FGraphIR, ESPMode::ThreadSafe>(*Sound.Graph);
+            Graph->DurationSeconds = double(Frames) / Rate;
+            const FString Name = FString::Printf(TEXT("native-block-%d"), Rate);
+            if (CaptureGraph(*this, Graph, *Name, Frames, Rate).IsEmpty()) return false;
+        }
+        return !HasAnyErrors();
     }
 
     IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGrainBandpassTest, "DreamSFX.V2.SignalPath.GrainBandpass",

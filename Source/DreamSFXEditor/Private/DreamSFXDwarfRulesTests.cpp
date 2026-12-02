@@ -1,4 +1,5 @@
 #include "DreamSFXGraphAsset.h"
+#include "DreamSFXMetaSoundCapture.h"
 #include "DreamSFXGraphArchive.h"
 #include "DreamSFXGraphCompiler.h"
 #include "DreamSFXGraphInstance.h"
@@ -106,16 +107,22 @@ namespace DreamSFX::V2
                 Init.NumChannels=2;Init.NumFramesPerCallback=256;Init.AudioMixerNumOutputFrames=256;Init.GraphName=TEXT("Dwarf DSL");
                 auto Gen=Source->CreateSoundGenerator(Init,MoveTemp(Params));if(!Gen)return false;
                 Gen->OnBeginGenerate();ON_SCOPE_EXIT{Gen->OnEndGenerate();Source->OnEndGenerate(Gen);};
-                TArray<float> Audio;Audio.Reserve((Frames+1024)*2);int32 Natural=0;float Peak=0,Delta=0;
-                for(int32 At=0;At<Frames+2048&&!Gen->IsFinished();At+=256)
+                FStereoMetaSoundCapture Reader(*Gen);
+                const int32 BlockFrames = Reader.GetBlockFrames();
+                if (!TestTrue(TEXT("Generator reports a native stereo block"), BlockFrames > 0)) return false;
+                TArray<float> Direct;
+                Direct.SetNumUninitialized(BlockFrames * 2);
+                TArray<float> Audio;Audio.Reserve((Frames+BlockFrames)*2);int32 Natural=0;float Peak=0,Delta=0;
+                for(int32 At=0;At<Frames+4*BlockFrames&&!Gen->IsFinished();At+=BlockFrames)
                 {
-                    float Mix[512]={},Direct[512]={};Gen->GetNextBuffer(Mix,512,true);Natural+=Core.Render(Direct,256);
-                    for(int32 I=0;I<512;++I)
+                    const auto Mix = Reader.Read();
+                    Natural += Core.Render(Direct.GetData(), BlockFrames);
+                    for(int32 I=0;I<Mix.Num();++I)
                     {
                         if(!FMath::IsFinite(Mix[I])||(At+I/2>=Frames&&Mix[I]!=0))return false;
                         Peak=FMath::Max(Peak,FMath::Abs(Mix[I]));Delta=FMath::Max(Delta,FMath::Abs(Mix[I]-Direct[I]));
                     }
-                    Audio.Append(Mix,512);
+                    Audio.Append(Mix);
                 }
                 AddInfo(FString::Printf(TEXT("DSFX_DWARF case=%s take=%s frames=%d captured=%d nodes=%d timeline=%d peak=%.9g delta=%.9g"),
                     *Name,*Take,Natural,Audio.Num()/2,Graph->Nodes.Num(),Graph->Timeline.Num(),Peak,Delta));

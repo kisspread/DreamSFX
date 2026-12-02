@@ -1,5 +1,6 @@
 #include "DreamSFXGraphCompiler.h"
 #include "DreamSFXGraphAsset.h"
+#include "DreamSFXMetaSoundCapture.h"
 #include "DreamSFXGraphInstance.h"
 #include "MetasoundSource.h"
 #include "IAudioParameterTransmitter.h"
@@ -95,37 +96,48 @@ namespace DreamSFX::V2
             auto Generator=Source->CreateSoundGenerator(Init,MoveTemp(Params));
             if(!Tx||!Generator)return false;
             Generator->OnBeginGenerate();ON_SCOPE_EXIT{Generator->OnEndGenerate();Source->OnEndGenerate(Generator);};
+            FStereoMetaSoundCapture Reader(*Generator);
+            const int32 BlockFrames = Reader.GetBlockFrames();
+            if (!TestTrue(TEXT("Generator reports a native stereo block"), BlockFrames > 0)) return false;
+            // Live controls reach MetaSound at a block boundary. Apply the same quantization to Core.
+            const auto OnBlockStartingAtOrAfter = [BlockFrames](int32 RequestedFrame)
+            {
+                return FMath::DivideAndRoundUp(RequestedFrame, BlockFrames) * BlockFrames;
+            };
             FGraphInstance Core;FString E;if(!Core.Prepare(Graph,48000,E))return false;
             if(Case.Grip>=0)Core.SetInput(TEXT("grip"),Case.Grip);
             if(Live)Core.SetState(TEXT("open"));
             const int32 Frames=(Live?27:18)*48000;
-            TArray<float> Audio;Audio.Reserve((Frames+1024)*2);double Peak=0,Delta=0;
+            TArray<float> Direct;
+            Direct.SetNumUninitialized(BlockFrames * 2);
+            TArray<float> Audio;Audio.Reserve((Frames+BlockFrames)*2);double Peak=0,Delta=0;
             auto Update=[&](FAudioParameter P)
             {
                 TArray<FAudioParameter> Message;Message.Add(MoveTemp(P));return Tx->SetParameters(MoveTemp(Message));
             };
-            for(int32 At=0;At<Frames+1024&&!Generator->IsFinished();At+=256)
+            for(int32 At=0;At<Frames+4*BlockFrames&&!Generator->IsFinished();At+=BlockFrames)
             {
-                if(Switching&&At==153600)
+                if(Switching&&At==OnBlockStartingAtOrAfter(153600))
                 {if(!Update(FAudioParameter(TEXT("grip"),1.2f)))return false;Core.SetInput(TEXT("grip"),1.2f);}
-                if(Live&&At==960000)
+                if(Live&&At==OnBlockStartingAtOrAfter(960000))
                 {
                     if(!Update(FAudioParameter(TEXT("closing"),1.f))||!Update(FAudioParameter(TEXT("held"),36.f))||
                         !Update(FAudioParameter(TEXT("State"),FString(TEXT("shut")))))return false;
                     Core.SetInput(TEXT("closing"),1);Core.SetInput(TEXT("held"),36);Core.SetState(TEXT("shut"));
                 }
-                if(Live&&At==1008128)
+                if(Live&&At==OnBlockStartingAtOrAfter(1008128))
                 {
                     if(!Update(FAudioParameter(TEXT("State"),FString(TEXT("burst")))))return false;
                     Core.SetState(TEXT("burst"));
                 }
-                float A[512]={},B[512]={};Generator->GetNextBuffer(A,512,true);Core.Render(B,256);
-                for(int32 I=0;I<512;++I)
+                const auto Block = Reader.Read();
+                Core.Render(Direct.GetData(), BlockFrames);
+                for(int32 I=0;I<Block.Num();++I)
                 {
-                    if(!FMath::IsFinite(A[I]))return false;
-                    Peak=FMath::Max(Peak,double(FMath::Abs(A[I])));Delta=FMath::Max(Delta,double(FMath::Abs(A[I]-B[I])));
+                    if(!FMath::IsFinite(Block[I]))return false;
+                    Peak=FMath::Max(Peak,double(FMath::Abs(Block[I])));Delta=FMath::Max(Delta,double(FMath::Abs(Block[I]-Direct[I])));
                 }
-                Audio.Append(A,512);if(Live&&At+256>=Frames)break;
+                Audio.Append(Block);if(Live&&At+BlockFrames>=Frames)break;
             }
             AddInfo(FString::Printf(TEXT("DSFX_DSL case=%s frames=%d rendered=%d natural=%d peak=%.9g coreDelta=%.9g beats=%u shards=%u nodes=%d edges=%d timeline=%d"),
                 Case.Name,Frames,Audio.Num()/2,Generator->IsFinished(),Peak,Delta,Core.GetVoiceStarts(TEXT("heart")),Core.GetVoiceStarts(TEXT("shard")),Graph->Nodes.Num(),Graph->Connections.Num(),Graph->Timeline.Num()));
