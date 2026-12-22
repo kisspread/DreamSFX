@@ -25,6 +25,32 @@ output chime.tone
 
 正弦波先奏 C5，再奏 G5。想让上行的跨度小一点，把 `G5` 改成 `E5` 就能听出区别。想保留音程、把两个音一起移低，可以在音频组件上设置 `transposeBy`。另一个菜单要用低音版，也可以把这个值存进文本实例。
 
+## 让游戏驱动声音
+
+给 Actor 添加一个 Audio Component，指定由 DreamSFX 生成的 MetaSound Source，关闭 Auto Activate。在蓝图中调用 **Drive DreamSFX**，将参数名和值组成数组。第一次填写声音声明的状态名（例如 `idle`），勾选 **Start If Stopped**。状态会持续运行，超过 `preview` 的时长也能接收输入。后续调用把 State 留为 None 即可保持当前状态。结束时调用音频组件的 Fade Out 或 Stop。
+
+在 C++ 模块中依赖 `DreamSFXRuntime`，引入 `DreamSFXLive.h`。以下示例假定声音声明了 `idle` 状态及 `flow`、`impact` 两个输入。
+
+```cpp
+FString Error;
+if (!UDreamSFXLive::Drive(Audio, {{TEXT("flow"), Flow}, {TEXT("impact"), Impact}},
+                          Error, TEXT("idle"), true))
+{
+    UE_LOG(LogTemp, Warning, TEXT("%s"), *Error);
+}
+```
+
+调用方在游戏线程提交一批命名参数。数值按各自声明的范围限幅。未知状态、未知输入、重复名称和非有限值会让整批更新失败，并保留之前的参数。未提交的输入沿用原值。在声音程序里用 `target` 控制滑动时间。需要一次性播放时，使用有限时长的声音，保持 State 为空，按事件调用 Play。
+
+| 信号来自 | 建议发送给声音的值 |
+| --- | --- |
+| DreamComputeShader | 汇总后的流速、冲击能量、单位时间内的入水次数 |
+| DreamFX | 由宿主聚合的碰撞次数、法向速度和主碰撞位置 |
+| DreamShader | 将宿主用于设置材质的热量、溶解进度等数值同时送给音频组件 |
+| DreamGUI | 在按下、松开或滑动回调里发送状态或滑块值 |
+
+接口使用普通 UE 音频组件。后三项是接线示例，具体数值由各自的宿主提供。不要给每个粒子创建音频组件。
+
 ## 快速上手
 
 1. 在自己的 UE 5.8 工程根目录（`.uproject` 所在目录）分别克隆 DreamSFX 和它依赖的合成器，两个插件并排放在 `Plugins/` 下。

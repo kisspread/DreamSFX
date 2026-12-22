@@ -6,6 +6,12 @@ A `.dsfx` file can describe a two-note menu chime, a piano and music-box duet, o
 
 [简体中文](README.zh-CN.md) · [Quick start](#quick-start) · [83 factory presets](Resources/Presets/) · [Command-line audition](#authoring-with-ai-and-the-command-line)
 
+## Drive a sound at runtime
+
+Assign a generated DreamSFX MetaSound Source to an Audio Component with Auto Activate off. In Blueprint, call **Drive DreamSFX** with an array of named values, the authored state such as `idle`, and **Start If Stopped** enabled. A named state sustains playback beyond the preview duration. Leave State empty on later calls to keep the current state. Use Fade Out or Stop when the emitter ends.
+
+For C++, depend on `DreamSFXRuntime` and include [DreamSFXLive.h](Source/DreamSFXRuntime/Public/DreamSFXLive.h). Call `UDreamSFXLive::Drive` on the game thread. The function clamps inputs to the graph's declared ranges and rejects a batch containing an unknown state, unknown name, duplicate or non-finite value. Use `target` curves in the sound program to smooth updates. Aggregate particle activity per emitter and send one batch per update.
+
 ## What a sound looks like
 
 [Listen to the menu chime · WAV](Docs/Audio/soft-confirm.wav) · [Open its source](Resources/Presets/UI/sine-confirm-soft.dsfx)
