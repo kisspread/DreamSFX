@@ -51,6 +51,14 @@ if (!UDreamSFXLive::Drive(Audio, {{TEXT("flow"), Flow}, {TEXT("impact"), Impact}
 
 接口使用普通 UE 音频组件。后三项是接线示例，具体数值由各自的宿主提供。不要给每个粒子创建音频组件。
 
+## 粒子和连续流的声音分区
+
+蓝图节点 **Group DreamSFX Particle Events** 和 C++ 的 [UDreamSFXField::Group](Source/DreamSFXRuntime/Public/DreamSFXField.h) 接受一批同一时间窗口内的事件。位置用 UE 世界坐标，速度用厘米每秒，能量用焦耳，窗口用秒。另可传入法线、事件率、声音类型、接触介质和容器填充度。GPU 粒子系统应先在设备端汇总，每个区域只提交必要的统计量。
+
+默认监听半径 32 米，最多返回 5 个分区。近处按 90 厘米的格子、类型和介质区分。超过半径的 40% 后按六倍格宽合并，超过 70% 后汇总成一个环境声，达到半径就丢弃。分区按距离衰减后的功率排序，位置和填充度按原始功率加权。宿主可以用 Cell、LOD、Kind 和 Medium 匹配上一帧的音频组件，复用后调用 **Drive DreamSFX**。
+
+每批输入的计算量与传入的事件数相关。大型场景先按玩家位置筛选附近设施，再收集局部事件。Demo 的 Cistern 在宿主中实现了空间索引、声音组件池和范围外停声。
+
 ## 快速上手
 
 1. 在自己的 UE 5.8 工程根目录（`.uproject` 所在目录）分别克隆 DreamSFX 和它依赖的合成器，两个插件并排放在 `Plugins/` 下。

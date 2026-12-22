@@ -12,6 +12,8 @@ Assign a generated DreamSFX MetaSound Source to an Audio Component with Auto Act
 
 For C++, depend on `DreamSFXRuntime` and include [DreamSFXLive.h](Source/DreamSFXRuntime/Public/DreamSFXLive.h). Call `UDreamSFXLive::Drive` on the game thread. The function clamps inputs to the graph's declared ranges and rejects a batch containing an unknown state, unknown name, duplicate or non-finite value. Use `target` curves in the sound program to smooth updates. Aggregate particle activity per emitter and send one batch per update.
 
+Use **Group DreamSFX Particle Events** or [UDreamSFXField::Group](Source/DreamSFXRuntime/Public/DreamSFXField.h) to reduce world-space events into a bounded set of sound sources. Supply energy in joules over a window in seconds, world position in cm, speed in cm/s, kind, material and optional fill or event rate. Close sources retain spatial cells and material identity. At 40% of the listening radius cells coarsen, at 70% they merge into a bed, and at the radius they drop out. The host selects nearby devices first, then reuses audio components for the returned zones. The default budget is five zones over 32 metres.
+
 ## What a sound looks like
 
 [Listen to the menu chime · WAV](Docs/Audio/soft-confirm.wav) · [Open its source](Resources/Presets/UI/sine-confirm-soft.dsfx)
