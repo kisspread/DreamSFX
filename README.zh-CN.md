@@ -6,6 +6,31 @@
 
 一份 `.dsfx` 可以是菜单里两个音符的确认声，可以是钢琴和八音盒的合奏，也可以是按住按钮不断蓄力的法术。用文本编辑器写音符、信号链和触发规则，在 UE 里试听，再生成一个立体声 MetaSound Source。蓝图可以直接播放它，也可以用文件里起的参数名控制它。
 
+## 试听四组声音复刻
+
+**每组先听 A（Codex Sound 参考音），再听 B（DreamSFX 程序合成）。** 两条音轨已匹配响度。建议先听大闸门，留意开锁和撞停之间的声音。
+
+https://github.com/user-attachments/assets/46282fdc-46a2-40a4-a2d2-9eee9ab4676c
+
+| 起点 | 单组试听 | 可以留意的细节 | DreamSFX 源码 |
+| --- | --- | --- | --- |
+| 0:00 | [大闸门开启](Docs/Audio/gate-ab.mp3) | 开锁和撞停很接近。提升过程中，参考音的滚动声更沉。 | [gate.dsfx](Docs/Audio/Foley/gate.dsfx) |
+| 0:14.5 | [汽车引擎启动](Docs/Audio/motor-ab.mp3) | 都能听到两次提转。回落到怠速时，合成版更平滑。 | [motor.dsfx](Docs/Audio/Foley/motor.dsfx) |
+| 0:25.9 | [硬币落桌](Docs/Audio/coin-ab.mp3) | 第一声金属脆响很像，合成版最后几下弹跳偏软。 | [coin.dsfx](Docs/Audio/Foley/coin.dsfx) |
+| 0:32.6 | [气阀泄压](Docs/Audio/vent-ab.mp3) | 仔细听关阀前的一瞬，气流里有一丝尖细的哨音。 | [vent.dsfx](Docs/Audio/Foley/vent.dsfx) |
+
+我们先从参考音里测量动作时序、共振频率和各频段的能量变化，再逐条试听调校。播放 B 时，DreamSFX 只使用振荡器、固定种子噪声、滤波器和包络，无需读取参考音频。四份配方均通过 48 kHz 验证，同一配方在 DreamSFX Core 和 UE MetaSound 中的输出逐样本一致。
+
+## 精选三个内置音效
+
+https://github.com/user-attachments/assets/dd77bea1-dd25-407f-92fb-3a4d468d9048
+
+| 起点 | 单独试听 | 读代码时可以试试 | 源码 |
+| --- | --- | --- | --- |
+| 0:00 | [宝箱开启](Docs/Audio/chestOpen.mp3) | 找到持续的和弦，再听叠在上面的高音闪烁。 | [chestOpen.dsfx](Resources/Presets/Small%20Magic/World/chestOpen.dsfx) |
+| 0:04.5 | [火球](Docs/Audio/fireball.mp3) | 改动 `distance`，听爆炸声到达的时间和强弱如何变化。 | [fireball.dsfx](Resources/Presets/Small%20Magic/Magic/fireball.dsfx) |
+| 0:12.2 | [时间停止](Docs/Audio/timeStop.mp3) | 改动 `rewind`，听倒放脉冲怎样变化。 | [timeStop.dsfx](Resources/Presets/Small%20Magic/Time/timeStop.dsfx) |
+
 ## 让 Agent 先做一次可复查的试听
 
 用 `dream_sfx` 调用下面的请求，或把它保存成 JSON，交给 `-run=DreamSFXAgent -Request=... -Report=...`。它用 Core 和 MetaSound 分别渲染同一声音，核对两路输出，并给出原版和低音版 WAV、分声道指标与波形。不会写入 Content。
