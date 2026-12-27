@@ -1,10 +1,10 @@
 # DreamSFX
 
+[简体中文](README.zh-CN.md) · [Manual](Docs/index.md) · [Quick start](#quick-start) · [Factory presets](Resources/Presets/) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+
 **Sound effects for Unreal Engine 5.8 and coding agents. Author procedural audio in text, integrate recordings and verify how each sound responds in game.**
 
 A `.dsfx` file can describe a two-note menu chime, a piano and music-box duet, or a spell that swells as a player holds a button. Write the notes, signal paths and rules in a text editor, audition them in Unreal, then build a stereo MetaSound Source. A Blueprint can play it and drive the inputs you named in the file.
-
-[简体中文](README.zh-CN.md) · [Quick start](#quick-start) · [83 factory presets](Resources/Presets/) · [Command-line audition](#authoring-with-ai-and-the-command-line)
 
 ## Start with a reproducible audition
 
@@ -47,6 +47,8 @@ The chime plays C5 then G5 on a sine voice. Change `G5` to `E5` for a smaller up
 
 ## Quick start
 
+If DreamSFX and EightBitMetaSound are already installed in a shared engine, enable them in your project, build its Editor target and continue at step 2. Check the [installation and project layout](Docs/getting-started/project-layout.md) before cloning a second copy.
+
 1. From the root of your UE 5.8 project (the folder containing its `.uproject` file), clone DreamSFX and its synth dependency into sibling folders under `Plugins/`.
 
    ```sh
@@ -78,22 +80,36 @@ In PowerShell, set `UE_ROOT` to your Unreal Engine installation directory (the f
 ```powershell
 $editor = Join-Path $env:UE_ROOT 'Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
 $project = (Get-Item ./*.uproject).FullName
-$presets = (Resolve-Path './Plugins/DreamSFX/Resources/Presets').Path
-$out = Join-Path (Get-Location) 'Saved/DreamSFX/ReadmeAudition'
+$plugin = Join-Path $PWD 'Plugins/DreamSFX'
+if (!(Test-Path -LiteralPath "$plugin/DreamSFX.uplugin")) {
+    $plugin = Join-Path $env:UE_ROOT 'Engine/Plugins/Marketplace/DreamSFX'
+}
+$presets = (Resolve-Path -LiteralPath "$plugin/Resources/Presets").Path
+$out = Join-Path $PWD ('Saved/DreamSFX/ReadmeAudition/' + [guid]::NewGuid().ToString('N'))
 & $editor $project -run=DreamSFXGraphAssets "-SourceDir=$presets" `
     '-Id=benchmark.sine_confirm_soft' -ValidateOnly "-RenderDir=$out" `
-    "-Report=$out/report.json" -unattended -nullrhi -nosound -nop4
+    "-Report=$out/report.json" -unattended -nullrhi -nosound -nop4 -NoDreamMCP
+if ($LASTEXITCODE -ne 0) { throw "DreamSFX failed. See $out/report.json" }
+Write-Output $out
 ```
 
-Open the WAV in `Saved/DreamSFX/ReadmeAudition/`. The JSON report includes the input ranges, duration, peak, RMS and clipped-sample count. The audition is rendered by DreamSFXCore at 48 kHz in stereo. Omit `-ValidateOnly` to also write the MetaSound asset, or omit `-Id` to process the whole source directory.
+Open the WAV in the directory printed by the command. The JSON report includes the input ranges, duration, peak, RMS and clipped-sample count. The audition is rendered by DreamSFXCore at 48 kHz in stereo. Omit `-ValidateOnly` to also write the MetaSound asset, or omit `-Id` to process the whole source directory.
 
 ## Inside the plugin
 
 | Module | Role |
 | --- | --- |
 | [DreamSFXCore](Source/DreamSFXCore/) | Compiles the DSL, schedules notes and rules, and renders stereo audio. |
-| [DreamSFXRuntime](Source/DreamSFXRuntime/) | Stores the sound program inside the generated asset and loads it for playback. |
+| [DreamSFXRuntime](Source/DreamSFXRuntime/) | Manages compiled graphs, live inputs, playback handles, cues and particle grouping. |
 | [DreamSFXMetaSound](Source/DreamSFXMetaSound/) | Implements Graph Player and connects UE triggers and parameters to the running sound. |
-| [DreamSFXEditor](Source/DreamSFXEditor/) | Provides the preset browser, waveform, instance controls, asset builder and batch commandlet. |
+| [DreamSFXEditor](Source/DreamSFXEditor/) | Provides the workbench, asset builders, commandlets, scenario checks and Dream MCP endpoint. |
 
 DreamSFX **2.0.0 beta** has been built and tested on **Win64 with UE 5.8**.
+
+## Contributing
+
+For a sound bug, share the shortest input timeline that reproduces it. For a preset, tell reviewers when to listen and what should change. For playback changes, explain what happens to existing sounds and saved MetaSound wiring.
+
+[Contribution guide](CONTRIBUTING.md) · [Repository map](Docs/getting-started/project-layout.md) · [Testing](Docs/contributing/testing.md) · [Independent review](Docs/contributing/review.md) · [Agent instructions](AGENTS.md)
+
+[Command-line audition](#authoring-with-ai-and-the-command-line) · [Common diagnostics](Docs/diagnostics/index.md) · [Third-party notices](ThirdPartyNotices.md)

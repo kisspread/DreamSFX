@@ -9,7 +9,7 @@
 ## 连接到工程
 
 1. 在目标工程启用 DreamSFX 及其依赖，构建 Editor 目标。保留插件的 [能力清单](../Resources/DreamMCP.json)、`Resources/Presets`、`Resources/Scenarios` 和 `Docs`。
-2. 用 Node.js 20 或更新版本运行支持协议 1 的 [dream-mcp](https://github.com/TypeDreamMoon/dream-mcp)。下面的客户端配置假定已在本地 dream-mcp 仓库运行过 `npm install` 和 `npm run build`。替换两个路径即可。
+2. 用 Node.js 20 或更新版本运行支持协议 1 的 [dream-mcp](https://github.com/TypeDreamMoon/dream-mcp)。下面的客户端配置假定已在本地 dream-mcp 仓库运行过 `npm install` 和 `npm run build`。将 `<dream-mcp>` 和 `<project>` 换成本地仓库与工程目录的绝对路径，并把 `MyGame.uproject` 换成实际文件名。
 3. 在客户端确认工具列表中出现了 `dream_sfx`，调用 `{"action":"help"}`。需要查看某动作的完整参数时可用 `{"action":"help","args":{"action":"render"}}`。调用 `{"action":"reference"}` 列出本地文档。这两个内置动作不需要启动 UE。
 
 ```json
@@ -17,8 +17,8 @@
   "mcpServers": {
     "dream": {
       "command": "node",
-      "args": ["D:/tools/dream-mcp/dist/cli.js"],
-      "env": {"DREAM_MCP_PROJECT":"D:/Games/MyGame/MyGame.uproject"}
+      "args": ["<dream-mcp>/dist/cli.js"],
+      "env": {"DREAM_MCP_PROJECT":"<project>/MyGame.uproject"}
     }
   }
 }

@@ -1,10 +1,10 @@
 # DreamSFX
 
+[English](README.md) · [使用手册](Docs/zh-CN/index.md) · [快速上手](#快速上手) · [预设库](Resources/Presets/) · [参与贡献](CONTRIBUTING.zh-CN.md) · [更新记录](CHANGELOG.md)
+
 **面向 Agent 的 Unreal Engine 5.8 声效工具。用文本编写程序化声音，接入已有录音，在游戏里验证实际响应。**
 
 一份 `.dsfx` 可以是菜单里两个音符的确认声，可以是钢琴和八音盒的合奏，也可以是按住按钮不断蓄力的法术。用文本编辑器写音符、信号链和触发规则，在 UE 里试听，再生成一个立体声 MetaSound Source。蓝图可以直接播放它，也可以用文件里起的参数名控制它。
-
-[English](README.md) · [快速上手](#快速上手) · [83 个内置预设](Resources/Presets/) · [命令行试听](#和-ai-一起写用命令行试听)
 
 ## 让 Agent 先做一次可复查的试听
 
@@ -73,9 +73,11 @@ if (!UDreamSFXLive::Drive(Audio, {{TEXT("flow"), Flow}, {TEXT("impact"), Impact}
 
 默认监听半径 32 米，最多返回 5 个分区。近处按 90 厘米的格子、类型和介质区分。超过半径的 40% 后按六倍格宽合并，超过 70% 后汇总成一个环境声，达到半径就丢弃。分区按距离衰减后的功率排序，位置和填充度按原始功率加权。宿主可以用 Cell、LOD、Kind 和 Medium 匹配上一帧的音频组件，复用后调用 **Drive DreamSFX**。
 
-每批输入的计算量与传入的事件数相关。大型场景先按玩家位置筛选附近设施，再收集局部事件。Demo 的 Cistern 在宿主中实现了空间索引、声音组件池和范围外停声。
+每批输入的计算量与传入的事件数相关。大型场景先按玩家位置筛选附近设施，再收集局部事件。Cistern 示例由宿主负责空间索引、分区匹配和范围外停声，组件复用由 DreamSFX 播放服务管理。
 
 ## 快速上手
+
+已经在共享引擎中安装了 DreamSFX 和 EightBitMetaSound 时，直接在工程中启用并构建宿主的 Editor 目标。确认加载路径后跳到第 2 步。[查看两种安装位置和目录归属](Docs/getting-started/project-layout.md)。
 
 1. 在自己的 UE 5.8 工程根目录（`.uproject` 所在目录）分别克隆 DreamSFX 和它依赖的合成器，两个插件并排放在 `Plugins/` 下。
 
@@ -108,22 +110,36 @@ if (!UDreamSFXLive::Drive(Audio, {{TEXT("flow"), Flow}, {TEXT("impact"), Impact}
 ```powershell
 $editor = Join-Path $env:UE_ROOT 'Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
 $project = (Get-Item ./*.uproject).FullName
-$presets = (Resolve-Path './Plugins/DreamSFX/Resources/Presets').Path
-$out = Join-Path (Get-Location) 'Saved/DreamSFX/ReadmeAudition'
+$plugin = Join-Path $PWD 'Plugins/DreamSFX'
+if (!(Test-Path -LiteralPath "$plugin/DreamSFX.uplugin")) {
+    $plugin = Join-Path $env:UE_ROOT 'Engine/Plugins/Marketplace/DreamSFX'
+}
+$presets = (Resolve-Path -LiteralPath "$plugin/Resources/Presets").Path
+$out = Join-Path $PWD ('Saved/DreamSFX/ReadmeAudition/' + [guid]::NewGuid().ToString('N'))
 & $editor $project -run=DreamSFXGraphAssets "-SourceDir=$presets" `
     '-Id=benchmark.sine_confirm_soft' -ValidateOnly "-RenderDir=$out" `
-    "-Report=$out/report.json" -unattended -nullrhi -nosound -nop4
+    "-Report=$out/report.json" -unattended -nullrhi -nosound -nop4 -NoDreamMCP
+if ($LASTEXITCODE -ne 0) { throw "DreamSFX failed. See $out/report.json" }
+Write-Output $out
 ```
 
-到 `Saved/DreamSFX/ReadmeAudition/` 打开 WAV。同目录的 JSON 报告记录了输入范围、时长、峰值、RMS 和过载样本数。试听文件由 DreamSFXCore 以 48 kHz 立体声渲染。去掉 `-ValidateOnly` 会同时写入 MetaSound 资产。去掉 `-Id` 则处理整个源目录。
+到命令输出的本次试听目录中打开 WAV。同目录的 JSON 报告记录了输入范围、时长、峰值、RMS 和过载样本数。试听文件由 DreamSFXCore 以 48 kHz 立体声渲染。去掉 `-ValidateOnly` 会同时写入 MetaSound 资产。去掉 `-Id` 则处理整个源目录。
 
 ## 插件结构
 
 | 模块 | 职责 |
 | --- | --- |
 | [DreamSFXCore](Source/DreamSFXCore/) | 编译 DSL，调度音符和规则，渲染立体声音频。 |
-| [DreamSFXRuntime](Source/DreamSFXRuntime/) | 在生成的资产中保存声音程序，播放时加载。 |
+| [DreamSFXRuntime](Source/DreamSFXRuntime/) | 管理编译图、实时输入、播放句柄、组合声音和粒子分区。 |
 | [DreamSFXMetaSound](Source/DreamSFXMetaSound/) | 提供 Graph Player，把 UE 的触发器和参数接入正在运行的声音。 |
-| [DreamSFXEditor](Source/DreamSFXEditor/) | 提供预设浏览、波形试听、实例调参、资产生成和批处理命令。 |
+| [DreamSFXEditor](Source/DreamSFXEditor/) | 提供声音工作台、资产生成、Agent 命令行、场景验证和 Dream MCP 端点。 |
 
 DreamSFX **2.0.0 beta** 已在 **Win64 / UE 5.8** 上编译并运行验证。
+
+## 参与贡献
+
+修复声音问题时，最好带上能复现它的最短输入时间线。提交预设时，告诉评审者从哪一秒开始听、应该听到什么。改播放逻辑时，说明已有声音和用户保存的 MetaSound 接线会怎样。
+
+[贡献指南](CONTRIBUTING.zh-CN.md) · [目录与归属](Docs/getting-started/project-layout.md) · [测试方法](Docs/contributing/testing.md) · [独立评审](Docs/contributing/review.md) · [Agent 协作说明](AGENTS.md)
+
+[命令行试听](#和-ai-一起写用命令行试听) · [常见诊断](Docs/diagnostics/index.md) · [第三方声明](ThirdPartyNotices.md)
