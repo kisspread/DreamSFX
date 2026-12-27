@@ -14,10 +14,10 @@ https://github.com/user-attachments/assets/46282fdc-46a2-40a4-a2d2-9eee9ab4676c
 
 | 起点 | 单组试听 | 可以留意的细节 | DreamSFX 源码 |
 | --- | --- | --- | --- |
-| 0:00 | [大闸门开启](Docs/Audio/gate-ab.mp3) | 开锁和撞停很接近。提升过程中，参考音的滚动声更沉。 | [gate.dsfx](Docs/Audio/Foley/gate.dsfx) |
-| 0:14.5 | [汽车引擎启动](Docs/Audio/motor-ab.mp3) | 都能听到两次提转。回落到怠速时，合成版更平滑。 | [motor.dsfx](Docs/Audio/Foley/motor.dsfx) |
-| 0:25.9 | [硬币落桌](Docs/Audio/coin-ab.mp3) | 第一声金属脆响很像，合成版最后几下弹跳偏软。 | [coin.dsfx](Docs/Audio/Foley/coin.dsfx) |
-| 0:32.6 | [气阀泄压](Docs/Audio/vent-ab.mp3) | 仔细听关阀前的一瞬，气流里有一丝尖细的哨音。 | [vent.dsfx](Docs/Audio/Foley/vent.dsfx) |
+| 0:00 | [大闸门开启](Docs/Audio/README.md#iron-gate) | 开锁和撞停很接近。提升过程中，参考音的滚动声更沉。 | [gate.dsfx](Docs/Audio/Foley/gate.dsfx) |
+| 0:14.5 | [汽车引擎启动](Docs/Audio/README.md#engine-start) | 都能听到两次提转。回落到怠速时，合成版更平滑。 | [motor.dsfx](Docs/Audio/Foley/motor.dsfx) |
+| 0:25.9 | [硬币落桌](Docs/Audio/README.md#coin-drop) | 第一声金属脆响很像，合成版最后几下弹跳偏软。 | [coin.dsfx](Docs/Audio/Foley/coin.dsfx) |
+| 0:32.6 | [气阀泄压](Docs/Audio/README.md#air-valve) | 仔细听关阀前的一瞬，气流里有一丝尖细的哨音。 | [vent.dsfx](Docs/Audio/Foley/vent.dsfx) |
 
 我们先从参考音里测量动作时序、共振频率和各频段的能量变化，再逐条试听调校。播放 B 时，DreamSFX 只使用振荡器、固定种子噪声、滤波器和包络，无需读取参考音频。四份配方均通过 48 kHz 验证，同一配方在 DreamSFX Core 和 UE MetaSound 中的输出逐样本一致。
 
@@ -27,9 +27,9 @@ https://github.com/user-attachments/assets/dd77bea1-dd25-407f-92fb-3a4d468d9048
 
 | 起点 | 单独试听 | 读代码时可以试试 | 源码 |
 | --- | --- | --- | --- |
-| 0:00 | [宝箱开启](Docs/Audio/chestOpen.mp3) | 找到持续的和弦，再听叠在上面的高音闪烁。 | [chestOpen.dsfx](Resources/Presets/Small%20Magic/World/chestOpen.dsfx) |
-| 0:04.5 | [火球](Docs/Audio/fireball.mp3) | 改动 `distance`，听爆炸声到达的时间和强弱如何变化。 | [fireball.dsfx](Resources/Presets/Small%20Magic/Magic/fireball.dsfx) |
-| 0:12.2 | [时间停止](Docs/Audio/timeStop.mp3) | 改动 `rewind`，听倒放脉冲怎样变化。 | [timeStop.dsfx](Resources/Presets/Small%20Magic/Time/timeStop.dsfx) |
+| 0:00 | [宝箱开启](Docs/Audio/README.md#treasure-chest) | 找到持续的和弦，再听叠在上面的高音闪烁。 | [chestOpen.dsfx](Resources/Presets/Small%20Magic/World/chestOpen.dsfx) |
+| 0:04.5 | [火球](Docs/Audio/README.md#fireball) | 改动 `distance`，听爆炸声到达的时间和强弱如何变化。 | [fireball.dsfx](Resources/Presets/Small%20Magic/Magic/fireball.dsfx) |
+| 0:12.2 | [时间停止](Docs/Audio/README.md#time-stop) | 改动 `rewind`，听倒放脉冲怎样变化。 | [timeStop.dsfx](Resources/Presets/Small%20Magic/Time/timeStop.dsfx) |
 
 ## 让 Agent 先做一次可复查的试听
 
