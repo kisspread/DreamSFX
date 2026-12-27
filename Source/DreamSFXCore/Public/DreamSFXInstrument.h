@@ -40,6 +40,10 @@ public:
 	/** Add this engine's output into an interleaved stereo buffer. */
 	virtual void Render(float* OutStereoBuffer, int32 NumFrames) = 0;
 
+	/** Number of guaranteed active tail frames before a new event, capped by MaxFrames.
+	 * Engines with data-dependent decay keep the exact single-frame fallback. */
+	virtual int32 GetTailSpan(int32 MaxFrames) const { return MaxFrames > 0 && HasActiveVoices() ? 1 : 0; }
+
 	/** True while any voice is still producing sound. */
 	virtual bool HasActiveVoices() const = 0;
 

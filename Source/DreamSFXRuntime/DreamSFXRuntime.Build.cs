@@ -17,7 +17,8 @@ public class DreamSFXRuntime : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
-			"AudioExtensions"
+			"AudioExtensions",
+			"MetasoundFrontend"
 		});
 	}
 }

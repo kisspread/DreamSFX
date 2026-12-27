@@ -16,6 +16,21 @@ public:
  void Prepare(int32 SampleRate) override { Rate=FMath::Max(1,SampleRate); Attack=FMath::Max(1,FMath::RoundToInt(Rate*0.004)); ReleaseLength=FMath::Max(1,FMath::RoundToInt(Rate*0.06)); StealLength=FMath::Max(2,FMath::RoundToInt(Rate*0.005));ResetVoices(); }
  void ResetVoices() override { for(auto& V:Voices)V=FVoice();for(auto& V:Retiring)V=FVoice();NextRetiring=0;Pedal=false;PitchRatio=1; }
  void SetPitchRatio(float Ratio) override {PitchRatio=Ratio;}
+ int32 GetTailSpan(int32 MaxFrames) const override
+ {
+  int32 Span = 0;
+  auto Consider = [&](const FVoice& V)
+  {
+   if (!V.Active) return;
+   // Delayed starts and steal delays can only extend the remaining lifetime.
+   int32 Remaining = V.Releasing ? FMath::Min(MaxFrames, V.Release) : MaxFrames;
+   if (V.StealRemaining > 0) Remaining = FMath::Min(Remaining, V.StealRemaining);
+   Span = FMath::Max(Span, Remaining);
+  };
+  for (int32 I = 0; I < Limit && Span < MaxFrames; ++I) Consider(Voices[I]);
+  for (const auto& V : Retiring) if (Span < MaxFrames) Consider(V);
+  return Span;
+ }
  bool HasActiveVoices() const override { for(const auto& V:Voices)if(V.Active)return true;for(const auto& V:Retiring)if(V.Active)return true;return false; }
  bool CanStartVoice() const override { for(int32 I=0;I<Limit;++I) if(!Voices[I].Active) return true; return false; }
  void NoteOn(int32 Id,int32 Midi,float Velocity,int32 Offset) override

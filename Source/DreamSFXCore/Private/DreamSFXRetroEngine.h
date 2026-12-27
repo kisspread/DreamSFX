@@ -14,8 +14,23 @@ class FDreamSFXRetroEngine final : public IDreamSFXInstrumentEngine
 public:
  FDreamSFXRetroEngine(float GainDb,int32 VoiceLimit,bool InNoise=false,float InDutyCycle=.5f):Limit(FMath::Clamp(VoiceLimit,1,16)),DutyCycle(InDutyCycle),Gain(FMath::Pow(10.0f,GainDb/20.0f)),Noise(InNoise){}
  void Prepare(int32 SampleRate) override{Rate=FMath::Max(1,SampleRate);Attack=FMath::Max(1,FMath::RoundToInt(Rate*.004));ReleaseLength=FMath::Max(1,FMath::RoundToInt(Rate*.06));StealLength=FMath::Max(2,FMath::RoundToInt(Rate*.005));ResetVoices();}
- void ResetVoices() override{for(auto& V:Voices)V=FVoice();for(auto& V:Retiring)V=FVoice();NextRetiring=0;PendingSeed=1337;Pedal=false;PitchRatio=1;}
+ void ResetVoices() override{for(auto& V:Voices)V.Active=false;for(auto& V:Retiring)V.Active=false;NextRetiring=0;PendingSeed=1337;Pedal=false;PitchRatio=1;}
  void SetPitchRatio(float Ratio) override{PitchRatio=Ratio;}
+ int32 GetTailSpan(int32 MaxFrames) const override
+ {
+  int32 Span = 0;
+  auto Consider = [&](const FVoice& V)
+  {
+   if (!V.Active) return;
+   // Delayed starts and steal delays can only extend the remaining lifetime.
+   int32 Remaining = V.Releasing ? FMath::Min(MaxFrames, V.Release) : MaxFrames;
+   if (V.StealRemaining > 0) Remaining = FMath::Min(Remaining, V.StealRemaining);
+   Span = FMath::Max(Span, Remaining);
+  };
+  for (int32 I = 0; I < Limit && Span < MaxFrames; ++I) Consider(Voices[I]);
+  for (const auto& V : Retiring) if (Span < MaxFrames) Consider(V);
+  return Span;
+ }
  bool HasActiveVoices() const override{for(const auto& V:Voices)if(V.Active)return true;for(const auto& V:Retiring)if(V.Active)return true;return false;}
  bool CanStartVoice() const override{for(int32 I=0;I<Limit;++I)if(!Voices[I].Active)return true;return false;}
  void NoteOnSeeded(int32 Id,int32 Midi,float Velocity,int32 Offset,uint32 Seed) override{PendingSeed=Seed;NoteOn(Id,Midi,Velocity,Offset);PendingSeed=1337;}
@@ -40,18 +55,33 @@ public:
   auto RenderVoice=[&](FVoice& V)
   {
    if(!V.Active)return;
-   for(int32 F=0;F<Frames;++F)
+   int32 At = FMath::Min(V.Delay, Frames);
+   V.Delay -= At;
+   // RenderBlock owns the persistent oscillator and resampler. Submit contiguous
+   // spans, not one virtual DLL call per sample. Gates remain on the host clock.
+   float Raw[256];
+   const float HostRate = float(Rate) / PitchRatio;
+   while (At < Frames)
    {
-    if(V.Delay>0){--V.Delay;continue;}
-    const float Envelope=V.Releasing?V.ReleaseLevel*float(V.Release)/ReleaseLength:Level(V);
-    // Held oscillator only: musical gate/release remain on the outer host clock.
-    float Raw=0;int32 Finished=INDEX_NONE;V.DSP.RenderBlock(float(Rate)/PitchRatio,&Raw,1,Finished);
-    const bool Fading=V.StealRemaining>0&&V.StealDelay==0;
-    const float Fade=Fading?float(V.StealRemaining-1)/(StealLength-1):1.0f;
-    const float Sample=Raw*Envelope*V.Velocity*Gain*Fade;Out[F*2]+=Sample;Out[F*2+1]+=Sample;++V.Age;
-    const bool EndTail=Fading&&--V.StealRemaining==0;if(V.StealDelay>0)--V.StealDelay;
-    const bool EndRelease=V.Releasing&&--V.Release<=0;
-    if(EndTail||EndRelease){V=FVoice();break;}
+    int32 Batch = FMath::Min(Frames - At, 256);
+    if (V.Releasing) Batch = FMath::Min(Batch, V.Release);
+    if (V.StealRemaining > 0 && V.StealDelay == 0) Batch = FMath::Min(Batch, V.StealRemaining);
+    int32 Finished = INDEX_NONE;
+    V.DSP.RenderBlock(HostRate, Raw, Batch, Finished);
+    for (int32 I = 0; I < Batch; ++I, ++At)
+    {
+     const float Envelope = V.Releasing ? V.ReleaseLevel * float(V.Release) / ReleaseLength : Level(V);
+     const bool Fading = V.StealRemaining > 0 && V.StealDelay == 0;
+     const float Fade = Fading ? float(V.StealRemaining-1)/(StealLength-1) : 1.0f;
+     const float Sample = Raw[I] * Envelope * V.Velocity * Gain * Fade;
+     Out[At*2] += Sample;
+     Out[At*2+1] += Sample;
+     ++V.Age;
+     const bool EndTail = Fading && --V.StealRemaining == 0;
+     if (V.StealDelay > 0) --V.StealDelay;
+     const bool EndRelease = V.Releasing && --V.Release <= 0;
+     if (EndTail || EndRelease) { V.Active = false; return; }
+    }
    }
   };
   for(auto& V:Voices)RenderVoice(V);for(auto& V:Retiring)RenderVoice(V);

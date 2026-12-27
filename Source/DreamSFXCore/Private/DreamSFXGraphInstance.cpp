@@ -2,6 +2,8 @@
 #include "DreamSFXProgramRunner.h"
 #include "DreamSFXNodeRegistry.h"
 #include "DreamSFXSeed.h"
+#include "Math/VectorRegister.h"
+#include <limits>
 
 namespace DreamSFX::V2
 {
@@ -51,6 +53,7 @@ namespace DreamSFX::V2
         int32 Available = 0;
         int64 Next = 0;
         int64 Position = 0;
+        int64 FirstNonFiniteFrame = INDEX_NONE;
         int64 End = 0;
         int64 NotatedEnd = 0;
         int64 Deadline = 0;
@@ -281,6 +284,7 @@ namespace DreamSFX::V2
         void Reset()
         {
             Next = Position = Available = 0;
+            FirstNonFiniteFrame = INDEX_NONE;
             End = Deadline;
             for (int32 Slot : ChangingControls) Controls[Slot].Curve.Reset();
             for (int32 Index = 0; Index < Signals.Num(); ++Index)
@@ -319,7 +323,13 @@ namespace DreamSFX::V2
                     if (Node.Events.IsValidIndex(Node.EventCursor)) To = FMath::Min(To, Node.Events[Node.EventCursor].Frame);
                     Count = int32(To - At);
                 }
-                else if (!Voice.HasActiveVoices()) break;
+                else
+                {
+                    int64 To = Limit;
+                    if (Node.Events.IsValidIndex(Node.EventCursor)) To = FMath::Min(To, Node.Events[Node.EventCursor].Frame);
+                    Count = Voice.GetTailSpan(int32(To - At));
+                    if (!Count) break;
+                }
                 Voice.Render(Interleaved + 2 * (At - Next), Count);
                 At += Count;
                 RequiredEnd = FMath::Max(RequiredEnd, At);
@@ -433,6 +443,40 @@ namespace DreamSFX::V2
         return true;
     }
 
+    int32 FGraphInstance::GetControlRate(const FGraphPtr& Graph)
+    {
+        return Graph && Graph->Program ? Graph->Program->TickHz : 0;
+    }
+
+    int32 FGraphInstance::GetQuantumFrames()
+    {
+        return Block;
+    }
+
+    TArray<FName> FGraphInstance::GetVoiceBankNames(const FGraphPtr& Graph)
+    {
+        TArray<FName> Names;
+        if (Graph && Graph->Program)
+        {
+            Names.Reserve(Graph->Program->Banks.Num());
+            for (const auto& Bank : Graph->Program->Banks) Names.Add(Bank.Name);
+        }
+        return Names;
+    }
+
+    int64 FGraphInstance::GetNextControlFrame() const
+    {
+        if (!Impl || !Impl->Program || IsFinished()) return INDEX_NONE;
+        // Quantum() already consumed every tick with floor(tick*rate/hz)
+        // <= the last quantum start, including samples buffered but not read.
+        const int64 Hz = Impl->Program->TickHz;
+        const int64 Earliest = FMath::Max<int64>(0, Impl->Next - Block + 1);
+        const int64 Tick = (Earliest * Hz + Impl->Rate - 1) / Impl->Rate;
+        const int64 Target = Tick * Impl->Rate / Hz;
+        const int64 Next = ((Target + Block - 1) / Block) * Block;
+        return Next < Impl->End ? Next : INDEX_NONE;
+    }
+
     void FGraphInstance::Restart()
     {
         if (Impl) Impl->Reset();
@@ -445,7 +489,12 @@ namespace DreamSFX::V2
 
     bool FGraphInstance::HasRenderError() const
     {
-        return Impl && Impl->Runner && Impl->Runner->HasError();
+        return Impl && (Impl->FirstNonFiniteFrame != INDEX_NONE || (Impl->Runner && Impl->Runner->HasError()));
+    }
+
+    int64 FGraphInstance::GetFirstNonFiniteFrame() const
+    {
+        return Impl ? Impl->FirstNonFiniteFrame : INDEX_NONE;
     }
 
     bool FGraphInstance::SetInput(FName Name,double Value)
@@ -460,6 +509,14 @@ namespace DreamSFX::V2
     }
     uint32 FGraphInstance::GetVoiceStarts(FName Bank)const
     { return Impl&&Impl->Runner?Impl->Runner->PlayCount(Bank):0; }
+    TMap<FName, uint32> FGraphInstance::GetVoiceStartCounts() const
+    {
+        TMap<FName, uint32> Counts;
+        if (Impl && Impl->Runner)
+            for (const auto& Bank : Impl->Program->Banks)
+                Counts.Add(Bank.Name, Impl->Runner->PlayCount(Bank.Name));
+        return Counts;
+    }
 #if WITH_DEV_AUTOMATION_TESTS
     void FGraphInstance::ObserveProgram(TFunction<void(FName,double)> OnLaunch,
         TFunction<void(const FPortRef&,double,double,double)> OnTarget,
@@ -497,25 +554,44 @@ namespace DreamSFX::V2
             {
                 FMemory::Memzero(Dest, Count * 2 * sizeof(float));
             }
-            else if (!Impl->FadeFrames || Impl->Deadline - Impl->Position - Count >= Impl->FadeFrames)
-            {
-                for (int32 Frame = 0; Frame < Count; ++Frame)
-                {
-                    const float Left = Audio[0][Offset + Frame];
-                    const float Right = Audio[1][Offset + Frame];
-                    Dest[Frame * 2] = FMath::IsFinite(Left) ? Left * 1.f : 0.f;
-                    Dest[Frame * 2 + 1] = FMath::IsFinite(Right) ? Right * 1.f : 0.f;
-                }
-            }
             else
             {
-                for (int32 Frame = 0; Frame < Count; ++Frame)
+                const int64 Remaining = Impl->Deadline - Impl->Position;
+                const int32 Unscaled = Impl->FadeFrames
+                    ? int32(FMath::Clamp<int64>(Remaining - Impl->FadeFrames, 0, Count)) : Count;
+
+                // Unaligned loads support arbitrary partial pulls. Only all-one
+                // exponent fields indicate NaN or infinity. Reduce the mask once
+                // per chunk instead of branching or extracting each sample.
+                const auto Exponent = VectorSetFloat1(std::numeric_limits<float>::infinity());
+                auto Invalid = VectorZeroFloat();
+                int32 Frame = 0;
+                for (; Frame + 4 <= Unscaled; Frame += 4)
                 {
-                    const float Fade = FMath::Min(1.f, float(Impl->Deadline - Impl->Position - Frame - 1) / Impl->FadeFrames);
+                    const auto L = VectorLoad(Audio[0] + Offset + Frame);
+                    const auto R = VectorLoad(Audio[1] + Offset + Frame);
+                    const auto BadL = VectorCompareEQ(VectorBitwiseAnd(L, Exponent), Exponent);
+                    const auto BadR = VectorCompareEQ(VectorBitwiseAnd(R, Exponent), Exponent);
+                    Invalid = VectorBitwiseOr(Invalid, VectorBitwiseOr(BadL, BadR));
+                    const auto Lo = VectorShuffle(L, R, 0, 1, 0, 1);
+                    const auto Hi = VectorShuffle(L, R, 2, 3, 2, 3);
+                    VectorStore(VectorSwizzle(Lo, 0, 2, 1, 3), Dest + 2 * Frame);
+                    VectorStore(VectorSwizzle(Hi, 0, 2, 1, 3), Dest + 2 * Frame + 4);
+                }
+                // Revisit a faulty chunk before returning it to the caller.
+                // The same scalar path handles residual samples and the original
+                // release ramp, preserving its per-frame arithmetic.
+                if (UNLIKELY(VectorMaskBits(Invalid) != 0)) Frame = 0;
+                for (; Frame < Count; ++Frame)
+                {
+                    const float Fade = Frame < Unscaled ? 1.f : float(Remaining - Frame - 1) / Impl->FadeFrames;
                     for (int32 Channel = 0; Channel < 2; ++Channel)
                     {
                         const float Sample = Audio[Channel][Frame + Offset];
-                        Dest[Frame * 2 + Channel] = Fade > 0.f && FMath::IsFinite(Sample) ? Sample * Fade : 0.f;
+                        const bool bFinite = FMath::IsFinite(Sample);
+                        if (UNLIKELY(!bFinite) && Impl->FirstNonFiniteFrame == INDEX_NONE)
+                            Impl->FirstNonFiniteFrame = Impl->Position + Frame;
+                        Dest[Frame * 2 + Channel] = Fade > 0.f && bFinite ? Sample * Fade : 0.f;
                     }
                 }
             }
