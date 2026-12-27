@@ -6,6 +6,31 @@ A `.dsfx` file can describe a two-note menu chime, a piano and music-box duet, o
 
 [简体中文](README.zh-CN.md) · [Quick start](#quick-start) · [83 factory presets](Resources/Presets/) · [Command-line audition](#authoring-with-ai-and-the-command-line)
 
+## Listen to four sound recreations
+
+**A plays the Codex Sound reference. B plays DreamSFX.** Each pair is loudness-matched. Start with the gate and listen between the latch and the final impact.
+
+https://github.com/user-attachments/assets/46282fdc-46a2-40a4-a2d2-9eee9ab4676c
+
+| Start | Play the pair | What to listen for | DreamSFX source |
+| --- | --- | --- | --- |
+| 0:00 | [Iron gate](Docs/Audio/gate-ab.mp3) | The latch and impact line up closely. The reference has a heavier rolling sound as the gate rises. | [gate.dsfx](Docs/Audio/Foley/gate.dsfx) |
+| 0:14.5 | [Engine start](Docs/Audio/motor-ab.mp3) | Both rev twice. The synthesized engine runs more smoothly as it settles into idle. | [motor.dsfx](Docs/Audio/Foley/motor.dsfx) |
+| 0:25.9 | [Coin drop](Docs/Audio/coin-ab.mp3) | The first metallic ping is close. Listen for softer contact on the last few bounces in B. | [coin.dsfx](Docs/Audio/Foley/coin.dsfx) |
+| 0:32.6 | [Air valve](Docs/Audio/vent-ab.mp3) | Try to hear the narrow whistle just before the hiss cuts off. | [vent.dsfx](Docs/Audio/Foley/vent.dsfx) |
+
+We measured timing, resonances and energy across frequency bands, then tuned each recipe by ear. DreamSFX generates B from oscillators, seeded noise, filters and envelopes without loading the reference audio. At 48 kHz, DreamSFX Core and UE MetaSound produced identical samples for each recipe.
+
+## Three factory presets
+
+https://github.com/user-attachments/assets/dd77bea1-dd25-407f-92fb-3a4d468d9048
+
+| Start | Play the preset | Try this in the code | Source |
+| --- | --- | --- | --- |
+| 0:00 | [Treasure chest](Docs/Audio/chestOpen.mp3) | Follow the high sparks over the sustained chord. | [chestOpen.dsfx](Resources/Presets/Small%20Magic/World/chestOpen.dsfx) |
+| 0:04.5 | [Fireball](Docs/Audio/fireball.mp3) | Change `distance` to hear how far the blast travels before it reaches you. | [fireball.dsfx](Resources/Presets/Small%20Magic/Magic/fireball.dsfx) |
+| 0:12.2 | [Time stop](Docs/Audio/timeStop.mp3) | Change `rewind` to reshape the reverse pulses. | [timeStop.dsfx](Resources/Presets/Small%20Magic/Time/timeStop.dsfx) |
+
 ## Start with a reproducible audition
 
 Send this request to the `dream_sfx` tool, or save it as JSON and pass it to `UnrealEditor-Cmd <project> -run=DreamSFXAgent -Request=<input.json> -Report=<result.json>`. It compares direct and native MetaSound output, renders two takes of the menu sound and reports signal measurements. The audition only writes to Saved.
