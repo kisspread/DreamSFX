@@ -1,0 +1,65 @@
+{
+  "sound": "cistern.bed",
+  "library": "project",
+  "backend": "both",
+  "mode": "live",
+  "initialState": "idle",
+  "durationMs": 4800,
+  "windowMs": 200,
+  "changes": [
+    {
+      "ms": 0,
+      "values": {
+        "level": 0,
+        "side": 0
+      }
+    },
+    {
+      "ms": 400,
+      "values": {
+        "level": 0.65,
+        "side": -1
+      }
+    },
+    {
+      "ms": 2000,
+      "values": {
+        "side": 1
+      }
+    },
+    {
+      "ms": 3600,
+      "values": {
+        "level": 0
+      }
+    },
+    {
+      "ms": 4600,
+      "stop": true
+    }
+  ],
+  "expect": [
+    {
+      "ms": [0, 350],
+      "silent": true
+    },
+    {
+      "ms": [1200, 1900],
+      "leftOverRightDbMin": 6,
+      "minRmsDbfs": -50
+    },
+    {
+      "ms": [3000, 3500],
+      "rightOverLeftDbMin": 6,
+      "minRmsDbfs": -50
+    },
+    {
+      "ms": [4400, 4580],
+      "maxRmsDbfs": -60
+    },
+    {
+      "ms": [4600, 4800],
+      "silent": true
+    }
+  ]
+}

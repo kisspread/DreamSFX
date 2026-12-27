@@ -1,0 +1,37 @@
+{
+  "sound": "tide.water",
+  "library": "project",
+  "backend": "both",
+  "mode": "live",
+  "initialState": "idle",
+  "durationMs": 2800,
+  "windowMs": 200,
+  "inputs": {
+    "flow": 0,
+    "impact": 0,
+    "spray": 0,
+    "fizz": 0,
+    "side": -1,
+    "depth": 0,
+    "level": 0,
+    "wake": 0
+  },
+  "compareInputs": {
+    "depth": 1
+  },
+  "changes": [
+    {"ms": 150, "values": {"level": 0.7, "wake": 0.55}},
+    {"ms": 1100, "values": {"side": 1}},
+    {"ms": 2000, "values": {"wake": 0, "level": 0}}
+  ],
+  "expectStarts": {
+    "tank": 1,
+    "drop": 12
+  },
+  "expect": [
+    {"ms": [0, 120], "silent": true},
+    {"ms": [500, 1000], "leftOverRightDbMin": 6, "minRmsDbfs": -55},
+    {"ms": [1500, 1900], "rightOverLeftDbMin": 6, "minRmsDbfs": -55},
+    {"ms": [2500, 2800], "maxRmsDbfs": -75}
+  ]
+}

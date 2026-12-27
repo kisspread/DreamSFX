@@ -1,10 +1,22 @@
 # DreamSFX
 
-**Procedural sound for Unreal Engine 5.8, written in plain text.**
+**Sound effects for Unreal Engine 5.8 and coding agents. Author procedural audio in text, integrate recordings and verify how each sound responds in game.**
 
 A `.dsfx` file can describe a two-note menu chime, a piano and music-box duet, or a spell that swells as a player holds a button. Write the notes, signal paths and rules in a text editor, audition them in Unreal, then build a stereo MetaSound Source. A Blueprint can play it and drive the inputs you named in the file.
 
 [简体中文](README.zh-CN.md) · [Quick start](#quick-start) · [83 factory presets](Resources/Presets/) · [Command-line audition](#authoring-with-ai-and-the-command-line)
+
+## Start with a reproducible audition
+
+Send this request to the `dream_sfx` tool, or save it as JSON and pass it to `UnrealEditor-Cmd <project> -run=DreamSFXAgent -Request=<input.json> -Report=<result.json>`. It compares direct and native MetaSound output, renders two takes of the menu sound and reports signal measurements. The audition only writes to Saved.
+
+```json
+{"action":"verify","args":{"preset":"confirm"}}
+```
+
+Use `find`, `describe` and `check` before editing. Use `build` for a controllable graph or `bake` for a fixed SoundWave. Existing project recordings can use `wrap` for an editable Wave Player. The optional world subsystem manages playback handles and preloads. A cue can combine recordings with live layers, variations, macro controls and a voice budget.
+
+[Agent workflow](Docs/Agent.zh-CN.md) · [MCP setup](Docs/MCP.md) · [DSL reference](Docs/Language.md) · [Scenarios](Docs/Verification.md) · [Runtime API](Docs/Playback.md) · [Layered cues](Docs/Cues.md) (Chinese)
 
 ## Drive a sound at runtime
 

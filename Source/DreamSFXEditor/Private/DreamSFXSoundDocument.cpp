@@ -3,11 +3,13 @@
 #include "DreamSFXGraphAsset.h"
 #include "DreamSFXPreviewSubsystem.h"
 #include "DreamSFXSourceSave.h"
+#include "DreamSFXSafePaths.h"
 #include "Editor.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/SecureHash.h"
+#include "Serialization/Archive.h"
 
 
 namespace
@@ -103,22 +105,90 @@ namespace
         for(FName K:Keys)Out+=FString::Printf(TEXT("%s = %.17g\n"),*K.ToString(),Values[K]);
         return Out;
     }
-    bool MakeTextFile(const FString& Path, const FString& Text, FString& Error)
+    constexpr int64 MaxSoundSourceBytes = 4LL * 1024 * 1024;
+
+    bool ReadSoundSource(const FString& Path, const FString& Root, FString& Text)
     {
-        if (!IFileManager::Get().MakeDirectory(*FPaths::GetPath(Path), true) ||
-            !FFileHelper::SaveStringToFile(Text, *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
-                &IFileManager::Get(), FILEWRITE_NoReplaceExisting))
-        {
-            Error = TEXT("Cannot create sound text at ") + Path;
-            return false;
-        }
-        return true;
+        if (!DreamSFX::Agent::IsLocalPath(Path, Root)) return false;
+        TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(*Path, FILEREAD_Silent));
+        if (!Reader) return false;
+        const int64 Bytes = Reader->TotalSize();
+        return Bytes >= 0 && Bytes <= MaxSoundSourceBytes &&
+            FFileHelper::LoadFileToString(Text, *Reader) && Reader->Close();
     }
 
-    bool WriteInstance(const FString& Root, const FString& Id, const FString& SourceId, FString& Error)
+    // Stage the complete pair before publishing either file. Temporary suffixes are never
+    // indexed as sources. A failed second publication can undo only our own unchanged file.
+    struct FNewSoundText
     {
-        return MakeTextFile(Root / TEXT("Instances") / (Id + TEXT(".instance.dsfx")), InstanceText(Id,SourceId,{}), Error);
-    }
+        FString Path;
+        FString Stage;
+        TArray<uint8> Bytes;
+        FDateTime PublishedAt;
+        bool bPublished = false;
+
+        explicit FNewSoundText(const FDreamSFXGraphTextEntry& Entry) : Path(Entry.Path)
+        {
+            const FTCHARToUTF8 Utf8(*Entry.Text);
+            if (Utf8.Length() > 0 && Utf8.Length() <= MaxSoundSourceBytes)
+                Bytes.Append(reinterpret_cast<const uint8*>(Utf8.Get()), Utf8.Length());
+        }
+
+        bool Matches(const FString& File) const
+        {
+            TUniquePtr<FArchive> Reader(IFileManager::Get().CreateFileReader(*File, FILEREAD_Silent));
+            if (!Reader || Reader->TotalSize() != Bytes.Num()) return false;
+            TArray<uint8> Content;
+            Content.SetNumUninitialized(Bytes.Num());
+            Reader->Serialize(Content.GetData(), Content.Num());
+            return Reader->Close() && !Reader->IsError() && Content == Bytes;
+        }
+
+        bool Prepare(const FString& Root)
+        {
+            using DreamSFX::Agent::IsLocalPath;
+            auto& Files = IFileManager::Get();
+            if (Bytes.IsEmpty() || !IsLocalPath(Path, Root) || Files.FileExists(*Path) || Files.DirectoryExists(*Path) ||
+                !Files.MakeDirectory(*FPaths::GetPath(Path), true)) return false;
+            const FString Temp = Path + TEXT(".stage-") + FGuid::NewGuid().ToString(EGuidFormats::Digits);
+            if (!IsLocalPath(Temp, Root)) return false;
+            TUniquePtr<FArchive> Writer(Files.CreateFileWriter(*Temp, FILEWRITE_NoReplaceExisting | FILEWRITE_Silent));
+            if (!Writer) return false;
+            Stage = Temp;
+            Writer->Serialize(Bytes.GetData(), Bytes.Num());
+            const bool bOK = Writer->Close() && !Writer->IsError();
+            Writer.Reset();
+            return bOK && IsLocalPath(Stage, Root) && Matches(Stage);
+        }
+
+        bool Publish(const FString& Root)
+        {
+            using DreamSFX::Agent::IsLocalPath;
+            auto& Files = IFileManager::Get();
+            if (!IsLocalPath(Path, Root) || !IsLocalPath(Stage, Root) || Files.FileExists(*Path) ||
+                Files.DirectoryExists(*Path) || !Matches(Stage) ||
+                !Files.Move(*Path, *Stage, false, false, false, true)) return false;
+            Stage.Reset();
+            PublishedAt = Files.GetTimeStamp(*Path);
+            bPublished = true;
+            return true;
+        }
+
+        void CleanUp(const FString& Root, bool bSuccess, FString& Error, TArray<FString>* CreatedFiles) const
+        {
+            using DreamSFX::Agent::IsLocalPath;
+            auto& Files = IFileManager::Get();
+            if (!Stage.IsEmpty() && IsLocalPath(Stage, Root)) Files.Delete(*Stage, false, false, true);
+            if (!bPublished) return;
+            if (!bSuccess)
+            {
+                if (IsLocalPath(Path, Root) && Files.GetTimeStamp(*Path) == PublishedAt &&
+                    Matches(Path) && Files.Delete(*Path, false, false, true)) return;
+                Error += TEXT(" File changed or could not be rolled back: ") + Path;
+            }
+            if (CreatedFiles) CreatedFiles->Add(Path);
+        }
+    };
 }
 
 bool FDreamSFXLibrarySnapshot::Load(const FString& Folder, TArray<FDreamSFXSourceDiagnostic>* Diagnostics)
@@ -128,8 +198,6 @@ bool FDreamSFXLibrarySnapshot::Load(const FString& Folder, TArray<FDreamSFXSourc
     Entries.Reset();
     Error.Reset();
     TArray<FString> Files;
-    IFileManager::Get().FindFilesRecursive(Files, *Root, TEXT("*.dsfx"), true, false);
-    Files.Sort();
     TMap<FString, int32> Ids;
     TSet<FString> DuplicateIds;
     const auto Report = [&](const FString& Path, const TCHAR* Code, const FString& Message, int32 Line, int32 Column)
@@ -137,13 +205,42 @@ bool FDreamSFXLibrarySnapshot::Load(const FString& Folder, TArray<FDreamSFXSourc
         if (Error.IsEmpty()) Error = Path + TEXT(": ") + Message;
         if (Diagnostics) Diagnostics->Add({Path, Code, Message, Line, Column});
     };
+    using DreamSFX::Agent::IsLocalPath;
+    if (Folder.IsEmpty() || !IsLocalPath(Root, Root) || FPaths::FileExists(Root))
+    {
+        Report(Root, TEXT("DSFX220"), TEXT("Expected a local sound library folder without links"), 0, 0);
+        return false;
+    }
+    // Test directories before descending. Filtering the results of FindFilesRecursive
+    // would still traverse junctions, including cycles and unrelated source trees.
+    auto& Platform = FPlatformFileManager::Get().GetPlatformFile();
+    TArray<FString> Pending;
+    if (Platform.DirectoryExists(*Root)) Pending.Add(Root);
+    while (!Pending.IsEmpty())
+    {
+        const FString Directory = Pending.Pop(EAllowShrinking::No);
+        if (!IsLocalPath(Directory, Root) || !Platform.IterateDirectory(*Directory, [&](const TCHAR* Found, bool bDirectory)
+        {
+            const FString Path(Found);
+            if (!bDirectory && !Path.EndsWith(TEXT(".dsfx"), ESearchCase::IgnoreCase)) return true;
+            if (!IsLocalPath(Path, Root)) return true;
+            if (bDirectory) Pending.Add(Path);
+            else Files.Add(Path);
+            return true;
+        }))
+        {
+            Report(Directory, TEXT("DSFX220"), TEXT("Cannot inspect sound library folder"), 0, 0);
+            if (!Diagnostics) return false;
+        }
+    }
+    Files.Sort();
     for (const FString& Path : Files)
     {
         FDreamSFXGraphTextEntry Entry;
         Entry.Path = Path;
-        if (!FFileHelper::LoadFileToString(Entry.Text, *Path))
+        if (!ReadSoundSource(Path, Root, Entry.Text))
         {
-            Report(Path, TEXT("DSFX220"), TEXT("Cannot read sound text"), 0, 0);
+            Report(Path, TEXT("DSFX220"), TEXT("Cannot read local sound text or file exceeds 4 MiB"), 0, 0);
             if (!Diagnostics) return false;
             continue;
         }
@@ -197,7 +294,7 @@ bool FDreamSFXLibrarySnapshot::AreSourcesCurrent(const FString& Id, const TArray
     {
         const auto* Entry = Find(SelectedId);
         FString Current;
-        if (!Entry || !FFileHelper::LoadFileToString(Current, *Entry->Path) || Current != Entry->Text)
+        if (!Entry || !ReadSoundSource(Entry->Path, Root, Current) || Current != Entry->Text)
         {
             OutError = TEXT("Sound text changed on disk: ") + SelectedId;
             return false;
@@ -305,20 +402,31 @@ bool FDreamSFXSoundDocument::Save(FString& Error)
 
 bool FDreamSFXSoundDocument::CreateInstance(const FString&, const FString& Name, FString& Error)
 {
-    const FString NewId = Name.TrimStartAndEnd().ToLower().Replace(TEXT(" "), TEXT("-"));
-    if (!IsLoaded() || !ValidId(NewId) || Library->Find(NewId)) { Error = TEXT("Enter a unique instance name using letters, digits, dots or dashes"); return false; }
-    const FString SourceId = IsInstance() ? MotherId : SelectedId;
-    return WriteInstance(Root(), NewId, SourceId, Error) && Load(Root(), NewId, Error);
+    if (!IsLoaded()) { Error = TEXT("Load a sound before creating an instance"); return false; }
+    return CreateProjectInstance(Root(), Name, Error);
 }
 
-bool FDreamSFXSoundDocument::CreateProjectInstance(const FString& ProjectRoot, const FString& Name, FString& Error)
+bool FDreamSFXSoundDocument::CreateProjectInstance(const FString& ProjectRoot, const FString& Name, FString& Error,
+    const TMap<FName,double>& Overrides, TArray<FString>* CreatedFiles)
 {
     const FString NewId = Name.TrimStartAndEnd().ToLower().Replace(TEXT(" "), TEXT("-"));
-    FDreamSFXLibrarySnapshot Project;
-    if (!Project.Load(ProjectRoot)) { Error = Project.Error; return false; }
+    if (!IsLoaded() || !ValidId(NewId) || FName(*NewId).IsNone())
+    { Error = TEXT("Load a sound and enter a valid project instance name"); return false; }
+    auto Project = MakeShared<FDreamSFXLibrarySnapshot, ESPMode::ThreadSafe>();
+    if (!Project->Load(ProjectRoot)) { Error = Project->Error; return false; }
     const auto* Mother = Library->Find(IsInstance() ? MotherId : SelectedId);
-    if (!Mother || !ValidId(NewId) || NewId == Mother->Id || Project.Find(NewId)) { Error = TEXT("Enter a unique project instance name"); return false; }
-    if (const auto* Existing = Project.Find(Mother->Id))
+    if (!Mother || NewId == Mother->Id || Project->Find(NewId)) { Error = TEXT("Enter a unique project instance name"); return false; }
+    const FString InstancePath = Project->Root / TEXT("Instances") / (NewId + TEXT(".instance.dsfx"));
+    if (!DreamSFX::Agent::IsLocalPath(InstancePath, Project->Root) || FPaths::FileExists(InstancePath) || FPaths::DirectoryExists(InstancePath))
+    { Error = TEXT("Project instance path is linked or already occupied"); return false; }
+    for (const auto& Pair : Overrides)
+    {
+        const auto* Input = Graph->Inputs.FindByPredicate([&](const auto& In){ return In.Name == Pair.Key; });
+        if (!Input || !FMath::IsFinite(Pair.Value) || !FMath::IsWithinInclusive(Pair.Value, Input->Minimum, Input->Maximum))
+        { Error = TEXT("Expected an input within its declared range"); return false; }
+    }
+    TArray<FNewSoundText> Pending;
+    if (const auto* Existing = Project->Find(Mother->Id))
     {
         if (Existing->Text != Mother->Text) { Error = TEXT("Project contains a different graph with this ID"); return false; }
     }
@@ -326,10 +434,36 @@ bool FDreamSFXSoundDocument::CreateProjectInstance(const FString& ProjectRoot, c
     {
         TArray<FString> Category;
         Library->TryCategory(*Mother, Category);
-        const FString Target = ProjectRoot / TEXT("Definitions") / FString::Join(Category, TEXT("/")) / FPaths::GetCleanFilename(Mother->Path);
-        if (!MakeTextFile(Target, Mother->Text, Error)) return false;
+        auto& Copy = Project->Entries.Add_GetRef(*Mother);
+        Copy.Path = Project->Root / TEXT("Definitions") / FString::Join(Category, TEXT("/")) / FPaths::GetCleanFilename(Mother->Path);
+        Pending.Emplace(Copy);
     }
-    return WriteInstance(ProjectRoot, NewId, Mother->Id, Error) && Load(ProjectRoot, NewId, Error);
+    auto& Child = Project->Entries.AddDefaulted_GetRef();
+    Child.Path = InstancePath;
+    Child.Text = InstanceText(NewId, Mother->Id, Overrides);
+    int32 Line = 1;
+    if (!Header(Child.Text, Child, Line)) { Error = TEXT("Invalid instance declaration"); return false; }
+    Pending.Emplace(Child);
+    Project->Entries.Sort([](const auto& A, const auto& B){ return A.Path < B.Path; });
+
+    // Validate the exact proposed source pair first, including generated bind statements.
+    FDreamSFXSoundDocument Candidate;
+    if (!Candidate.LoadFromSnapshot(Project, NewId, Error) ||
+        !Library->AreSourcesCurrent(SelectedId, Dependencies(), Error)) return false;
+    const bool bSaved = [&]()
+    {
+        for (auto& Item : Pending)
+            if (!Item.Prepare(Project->Root)) { Error = TEXT("Cannot stage new local sound source at ") + Item.Path; return false; }
+        for (auto& Item : Pending)
+            if (!Item.Publish(Project->Root)) { Error = TEXT("Cannot publish new sound source at ") + Item.Path; return false; }
+        return Project->AreSourcesCurrent(NewId, Candidate.Dependencies(), Error);
+    }();
+    for (int32 Index = Pending.Num() - 1; Index >= 0; --Index)
+        Pending[Index].CleanUp(Project->Root, bSaved, Error, bSaved ? nullptr : CreatedFiles);
+    if (!bSaved) return false;
+    if (CreatedFiles) for (const auto& Item : Pending) CreatedFiles->Add(Item.Path);
+    *this = MoveTemp(Candidate);
+    return true;
 }
 
 UMetaSoundSource* FDreamSFXSoundDocument::PreviewSource(FString& Error) const
@@ -342,11 +476,11 @@ UMetaSoundSource* FDreamSFXSoundDocument::PreviewSource(FString& Error) const
     return Source;
 }
 
-UMetaSoundSource* FDreamSFXSoundDocument::SaveAsset(FString& Error, bool bForce, bool* bWritten) const
+UMetaSoundSource* FDreamSFXSoundDocument::SaveAsset(FString& Error, bool bForce, bool* bWritten, bool bPreserveDocument) const
 {
     if (!Graph || IsDirty()) { Error = TEXT("Save the instance before building the asset"); return nullptr; }
     if (!Library->AreSourcesCurrent(SelectedId, Dependencies(), Error)) return nullptr;
     const FName ExpectedId(*SelectedId);
     if (Graph->Id != ExpectedId) { Error = TEXT("Compiled sound ID differs from the source declaration"); return nullptr; }
-    return DreamSFX::V2::SaveGraphSource(Graph, DreamSFX::V2::GraphPackageName(ExpectedId), Error, bForce, bWritten);
+    return DreamSFX::V2::SaveGraphSource(Graph, DreamSFX::V2::GraphPackageName(ExpectedId), Error, bForce, bWritten, bPreserveDocument);
 }

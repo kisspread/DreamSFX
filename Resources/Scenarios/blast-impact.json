@@ -1,0 +1,62 @@
+{
+  "sound": "small_magic.blastfull",
+  "library": "factory",
+  "backend": "both",
+  "mode": "live",
+  "initialState": "idle",
+  "durationMs": 3400,
+  "windowMs": 200,
+  "changes": [
+    {
+      "ms": 50,
+      "state": "gather"
+    },
+    {
+      "ms": 300,
+      "values": {
+        "charge": 0.14
+      }
+    },
+    {
+      "ms": 700,
+      "values": {
+        "charge": 0.25
+      }
+    },
+    {
+      "ms": 1200,
+      "state": "fall"
+    },
+    {
+      "ms": 1500,
+      "state": "silence"
+    },
+    {
+      "ms": 1800,
+      "state": "impact"
+    },
+    {
+      "ms": 2100,
+      "values": {
+        "shockRadius": 80
+      }
+    }
+  ],
+  "expectStarts": {
+    "gatherBus": 1,
+    "firstCrack": 1,
+    "secondCrack": 1,
+    "roar": 1,
+    "tinnitus": 1
+  },
+  "expect": [
+    {
+      "ms": [400, 1100],
+      "minRmsDbfs": -65
+    },
+    {
+      "ms": [2050, 2650],
+      "minRmsDbfs": -45
+    }
+  ]
+}

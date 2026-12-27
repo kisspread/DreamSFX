@@ -1,0 +1,17 @@
+{
+  "sound": "benchmark.sine_confirm_soft",
+  "library": "factory",
+  "backend": "both",
+  "mode": "oneshot",
+  "compareInputs": {
+    "transposeBy": -5
+  },
+  "windowMs": 20,
+  "expect": [
+    {
+      "ms": [0, 120],
+      "minRmsDbfs": -55,
+      "maxPeakDbfs": -10
+    }
+  ]
+}

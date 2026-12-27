@@ -22,9 +22,14 @@ public class DreamSFXEditor : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
             "AssetRegistry", "DirectoryWatcher", "AudioExtensions", "MetasoundGraphCore",
+            "HTTPServer", "Sockets", "MetasoundGenerator", "AudioMixer",
             "Json", "JsonUtilities", "TraceServices", "TraceAnalysis", "Projects", "DeveloperSettings",
 			"Slate", "SlateCore", "ToolMenus", "InputCore", "UMG", "RenderCore", "RHI",
 			"UnrealEd", "AutomationDriver"
 		});
+        if (Target.Platform == UnrealTargetPlatform.Win64)
+        {
+            PublicSystemLibraries.Add("iphlpapi.lib");
+        }
 	}
 }

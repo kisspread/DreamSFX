@@ -47,9 +47,10 @@ public:
     bool SetOverride(const FDreamSFXInstanceParameter& Parameter, TOptional<double> Value, FString& Error);
     bool Save(FString& Error);
     bool CreateInstance(const FString& RelativeFolder, const FString& Name, FString& Error);
-    bool CreateProjectInstance(const FString& ProjectRoot, const FString& Name, FString& Error);
+    bool CreateProjectInstance(const FString& ProjectRoot, const FString& Name, FString& Error,
+        const TMap<FName,double>& Overrides = {}, TArray<FString>* CreatedFiles = nullptr);
     UMetaSoundSource* PreviewSource(FString& Error) const;
-    UMetaSoundSource* SaveAsset(FString& Error, bool bForce = true, bool* bWritten = nullptr) const;
+    UMetaSoundSource* SaveAsset(FString& Error, bool bForce = true, bool* bWritten = nullptr, bool bPreserveDocument = false) const;
 
     bool IsLoaded() const { return Graph.IsValid(); }
     bool IsInstance() const { return !MotherId.IsEmpty(); }
@@ -60,6 +61,7 @@ public:
     const FString& DisplayName() const { return SelectedId; }
     const FString& ParentName() const { return MotherId; }
     const FString& DraftText() const { return Draft; }
+    const FString& Revision() const { return CacheKey; }
     const FString& BaselineText() const { return LoadedText; }
     FSnapshot Snapshot() const { return Library; }
     DreamSFX::V2::FGraphPtr GetGraph() const { return Graph; }

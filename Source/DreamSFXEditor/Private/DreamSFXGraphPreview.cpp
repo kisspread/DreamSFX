@@ -1,5 +1,6 @@
 #include "DreamSFXGraphPreview.h"
 #include "DreamSFXGraphAsset.h"
+#include "DreamSFXSafePaths.h"
 #include "MetasoundBuilderSubsystem.h"
 #include "MetasoundBuilderBase.h"
 #include "MetasoundDocumentBuilderRegistry.h"
@@ -189,7 +190,7 @@ namespace DreamSFX::V2
     }
 
     UMetaSoundSource* SaveGraphSource(FGraphPtr Graph, const FString& LongPackageName, FString& Error,
-        bool bForce, bool* bWritten)
+        bool bForce, bool* bWritten, bool bPreserveDocument)
     {
         if (bWritten) *bWritten = false;
         if (!Graph || LongPackageName != GraphPackageName(Graph->Id) ||
@@ -199,6 +200,11 @@ namespace DreamSFX::V2
             return nullptr;
         }
         const FString Filename = FPackageName::LongPackageNameToFilename(LongPackageName, FPackageName::GetAssetPackageExtension());
+        if (!DreamSFX::Agent::IsLocalPath(Filename, FPaths::ProjectDir()))
+        {
+            Error = TEXT("Cannot save a graph through a linked path outside the project.");
+            return nullptr;
+        }
         const FName Name(*FPackageName::GetLongPackageAssetName(LongPackageName));
         UPackage* Package = CreatePackage(*LongPackageName);
         // Refuse to overwrite a different type. A saved graph is rebuilt as a single package.
@@ -222,6 +228,41 @@ namespace DreamSFX::V2
             }
             const FGraphPtr Previous = Data->GetGraph();
             const int32 PreviousVersion = Data->GetSourceBuildVersion();
+            if (bPreserveDocument)
+            {
+                // An agent must not replace a MetaSound canvas, even after the user
+                // has saved and closed the editor. Port order and default transport
+                // values are a contract between the document and embedded program.
+                const bool bCompatible = PreviousVersion == GeneratedSourceVersion &&
+                    Previous->Inputs.Num() == Graph->Inputs.Num();
+                bool bSameControls = bCompatible;
+                for (int32 I = 0; bSameControls && I < Graph->Inputs.Num(); ++I)
+                {
+                    const auto& Old = Previous->Inputs[I];
+                    const auto& New = Graph->Inputs[I];
+                    bSameControls = Old.Name == New.Name && Old.Minimum == New.Minimum && Old.Maximum == New.Maximum &&
+                        Old.Default == New.Default && Old.bHasAuditionExpression == New.bHasAuditionExpression &&
+                        FMath::AsUInt(Old.MetaSoundDefault()) == FMath::AsUInt(New.MetaSoundDefault());
+                }
+                if (!bSameControls || Package->IsDirty() || !bPackageExists)
+                {
+                    Error = TEXT("This change would replace an existing MetaSound document. Keep the saved wiring and build a new ID, or review the graph in the workbench.");
+                    return nullptr;
+                }
+                FSavePackageArgs Options;
+                Options.TopLevelFlags = RF_Public | RF_Standalone;
+                if (!Data->Initialize(Graph, true, GeneratedSourceVersion) || !UPackage::SavePackage(Package, Source, *Filename, Options))
+                {
+                    Data->Initialize(Previous, true, PreviousVersion);
+                    Package->SetDirtyFlag(false);
+                    Error = TEXT("Could not update the embedded program. Restored the previous program.");
+                    return nullptr;
+                }
+                if (Metasound::CanEverExecuteGraph())
+                    Source->UpdateAndRegisterForExecution(Metasound::Frontend::FMetaSoundAssetRegistrationOptions{});
+                if (bWritten) *bWritten = true;
+                return Source;
+            }
             // Upgrade generated member defaults and layout in place, preserving edited wiring.
             const bool bUpgradeDocument = !bForce && GeneratedSourceVersion == ControlDefaultsVersion &&
                 PreviousVersion < GeneratedSourceVersion && Data->MatchesBuild(*Graph, PreviousVersion);

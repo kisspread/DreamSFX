@@ -4,13 +4,16 @@
 #include "Widgets/Docking/SDockTab.h"
 #include "SDreamSFXSoundEditor.h"
 #include "ToolMenus.h"
+#include "MCP/DreamSFXMCP.h"
+#include "Agent/DreamSFXAgent.h"
 
 class FDreamSFXEditorModule : public IModuleInterface
 {
 public:
  void StartupModule() override
  {
-  if(IsRunningCommandlet())return;
+  DreamSFX::MCP::Startup();
+  if(IsRunningCommandlet() || DreamSFX::MCP::IsHost())return;
   FGlobalTabmanager::RegisterDefaultTabWindowSize(FName(TEXT("DreamSFXWorkbench")),FVector2D(1440,900));
   FGlobalTabmanager::Get()->RegisterNomadTabSpawner(TEXT("DreamSFXWorkbench"),FOnSpawnTab::CreateLambda([](const FSpawnTabArgs&)
   {
@@ -32,7 +35,9 @@ public:
  }
  void ShutdownModule() override
  {
-  if(IsRunningCommandlet())return;
+  DreamSFX::MCP::Shutdown();
+  DreamSFX::Agent::Shutdown();
+  if(IsRunningCommandlet() || DreamSFX::MCP::IsHost())return;
   UToolMenus::UnRegisterStartupCallback(this); UToolMenus::UnregisterOwner(this);
   FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(TEXT("DreamSFXWorkbench"));
  }

@@ -1,10 +1,26 @@
 # DreamSFX
 
-**用文本为 Unreal Engine 5.8 写程序化声音。**
+**面向 Agent 的 Unreal Engine 5.8 声效工具。用文本编写程序化声音，接入已有录音，在游戏里验证实际响应。**
 
 一份 `.dsfx` 可以是菜单里两个音符的确认声，可以是钢琴和八音盒的合奏，也可以是按住按钮不断蓄力的法术。用文本编辑器写音符、信号链和触发规则，在 UE 里试听，再生成一个立体声 MetaSound Source。蓝图可以直接播放它，也可以用文件里起的参数名控制它。
 
 [English](README.md) · [快速上手](#快速上手) · [83 个内置预设](Resources/Presets/) · [命令行试听](#和-ai-一起写用命令行试听)
+
+## 让 Agent 先做一次可复查的试听
+
+用 `dream_sfx` 调用下面的请求，或把它保存成 JSON，交给 `-run=DreamSFXAgent -Request=... -Report=...`。它用 Core 和 MetaSound 分别渲染同一声音，核对两路输出，并给出原版和低音版 WAV、分声道指标与波形。不会写入 Content。
+
+```json
+{"action":"verify","args":{"preset":"confirm"}}
+```
+
+| 想完成的事 | 推荐入口 |
+|---|---|
+| 找到合适的声音，了解它需要哪些输入 | [Agent 工作流程](Docs/Agent.zh-CN.md) · [DreamMCP 接入](Docs/MCP.md) |
+| 写一份可以由游戏驱动的程序 | [语言速查与通风口示例](Docs/Language.md) |
+| 验证方向、时序、静音、取消和重放 | [场景验证](Docs/Verification.md) · [场景 JSON](Resources/Scenarios/) |
+| 固定录音、生成可编辑的 Wave Player，控制音量、起点和循环 | [烘焙与录音](Docs/Agent.zh-CN.md#从已有素材生成播放器) · [播放句柄](Docs/Playback.md) |
+| 按游戏参数混合程序图和录音，按可用声源预算保留重要层 | [组合声音与蓝图](Docs/Cues.md) |
 
 ## 一个声音长什么样
 

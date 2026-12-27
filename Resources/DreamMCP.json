@@ -1,0 +1,663 @@
+{
+  "schema": 1,
+  "protocol": 1,
+  "id": "sfx",
+  "plugin": "DreamSFX",
+  "title": "DreamSFX",
+  "description": "DreamSFX authors procedural audio as .dsfx for Unreal Engine. Find sounds, check inputs, audition and verify offline, then build a live MetaSound or bake a fixed SoundWave and optionally a MetaSound player. Inspect or record a running PIE session separately. Use library=factory for built-ins and project for DSFX/.",
+  "route": "/dream/sfx",
+  "host": {
+    "commandlet": "DreamSFXHost"
+  },
+  "extensions": [
+    ".dsfx"
+  ],
+  "sourceRoots": [
+    "DSFX"
+  ],
+  "reference": [
+    {
+      "title": "Agent workflow",
+      "path": "Docs/Agent.zh-CN.md"
+    },
+    {
+      "title": "Language",
+      "path": "Docs/Language.md"
+    },
+    {
+      "title": "Scenario verification",
+      "path": "Docs/Verification.md"
+    },
+    {
+      "title": "Runtime playback",
+      "path": "Docs/Playback.md"
+    },
+    {
+      "title": "Layered cues, macros and triggers",
+      "path": "Docs/Cues.md"
+    },
+    {
+      "title": "MCP setup and examples",
+      "path": "Docs/MCP.md"
+    }
+  ],
+  "actions": [
+    {
+      "name": "find",
+      "description": "Search .dsfx libraries or use library=waves to find existing /Game SoundWaves. Reads only.",
+      "needs": "engine",
+      "writes": false,
+      "long": true,
+      "args": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "library": {
+            "type": "string",
+            "description": "both searches the two .dsfx libraries. waves searches project SoundWave assets.",
+            "minLength": 1,
+            "enum": [
+              "project",
+              "factory",
+              "both",
+              "waves"
+            ],
+            "default": "both"
+          },
+          "query": {"type": "string", "description": "Search terms or, for waves, an asset name or /Game path prefix."},
+          "mode": {
+            "type": "string",
+            "description": "Filter recommended .dsfx playback mode. Omit for waves.",
+            "minLength": 1,
+            "enum": [
+              "oneshot",
+              "live",
+              "unknown"
+            ]
+          },
+          "limit": {"type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum number of matches."}
+        }
+      }
+    },
+    {
+      "name": "describe",
+      "description": "Inspect one sound's inputs, states, timing and playback guidance. Reads only.",
+      "needs": "engine",
+      "writes": false,
+      "long": true,
+      "args": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "library": {
+            "type": "string",
+            "description": "Which library owns this sound.",
+            "minLength": 1,
+            "enum": [
+              "project",
+              "factory"
+            ],
+            "default": "project"
+          },
+          "id": {"type": "string", "description": "Stable .dsfx sound or instance ID from find.", "minLength": 1}
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "check",
+      "description": "Validate one sound or a whole library without saving assets.",
+      "needs": "engine",
+      "writes": false,
+      "long": true,
+      "args": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "library": {
+            "type": "string",
+            "description": "Which library owns this sound.",
+            "minLength": 1,
+            "enum": [
+              "project",
+              "factory"
+            ],
+            "default": "project"
+          },
+          "id": {"type": "string", "description": "Stable .dsfx sound or instance ID from find.", "minLength": 1},
+          "all": {"type": "boolean", "description": "Set true to check the entire selected library instead of passing id."}
+        }
+      }
+    },
+    {
+      "name": "render",
+      "description": "Audition a sound offline and return WAV and metrics under Saved. No asset changes.",
+      "needs": "engine",
+      "writes": false,
+      "long": true,
+      "args": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "library": {
+            "type": "string",
+            "description": "Which library owns this sound.",
+            "minLength": 1,
+            "enum": [
+              "project",
+              "factory"
+            ],
+            "default": "project"
+          },
+          "id": {"type": "string", "description": "Stable .dsfx sound or instance ID from find.", "minLength": 1},
+          "mode": {
+            "type": "string",
+            "description": "One-shot uses the authored audition. Live takes control with initialState and durationMs.",
+            "minLength": 1,
+            "enum": [
+              "oneshot",
+              "live"
+            ],
+            "default": "oneshot"
+          },
+          "backend": {
+            "type": "string",
+            "description": "Select the offline audio generator. Both compares Core and MetaSound.",
+            "minLength": 1,
+            "enum": [
+              "core",
+              "metasound",
+              "both"
+            ],
+            "default": "core"
+          },
+          "sampleRate": {"type": "integer", "description": "Output sample rate in Hz.", "minimum": 8000, "maximum": 96000, "default": 48000},
+          "durationMs": {"type": "number", "description": "Duration in milliseconds. Required for live mode. Omit to render a one-shot to its natural end.", "exclusiveMinimum": 0, "maximum": 150000},
+          "initialState": {"type": "string", "description": "Initial external state for live mode only, e.g. idle.", "minLength": 1},
+          "inputs": {
+            "type": "object",
+            "description": "Named numeric inputs. Read describe for names, ranges and defaults.",
+            "maxProperties": 8,
+            "additionalProperties": {"type": "number"}
+          },
+          "compareInputs": {
+            "type": "object",
+            "description": "Additional initial overrides for a second, comparable run.",
+            "maxProperties": 8,
+            "additionalProperties": {"type": "number"},
+            "minProperties": 1
+          },
+          "changes": {
+            "type": "array",
+            "maxItems": 4096,
+            "description": "Strictly ascending timeline. Each item needs ms and values, clear, state or a final stop.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "ms": {"type": "number", "minimum": 0},
+                "values": {
+                  "type": "object",
+                  "maxProperties": 8,
+                  "additionalProperties": {"type": "number"}
+                },
+                "clear": {
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": {"type": "string", "minLength": 1}
+                },
+                "state": {"type": "string", "minLength": 1},
+                "stop": {"type": "boolean"}
+              },
+              "required": [
+                "ms"
+              ]
+            }
+          },
+          "expect": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 128,
+            "description": "Window assertions. Provide ms:[start,end] and at least one criterion. Use silent:true to require quiet.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "ms": {
+                  "type": "array",
+                  "items": {"type": "number", "minimum": 0},
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "minRmsDbfs": {"type": "number", "minimum": -180, "maximum": 0},
+                "maxRmsDbfs": {"type": "number", "minimum": -180, "maximum": 0},
+                "minPeakDbfs": {"type": "number", "minimum": -180, "maximum": 0},
+                "maxPeakDbfs": {"type": "number", "minimum": -180, "maximum": 0},
+                "leftOverRightDbMin": {"type": "number", "minimum": 0, "maximum": 180},
+                "rightOverLeftDbMin": {"type": "number", "minimum": 0, "maximum": 180},
+                "maxAbsDc": {"type": "number", "minimum": 0, "maximum": 1},
+                "minCorrelation": {"type": "number", "minimum": -1, "maximum": 1},
+                "maxCorrelation": {"type": "number", "minimum": -1, "maximum": 1},
+                "silent": {"type": "boolean"}
+              },
+              "required": [
+                "ms"
+              ]
+            }
+          },
+          "expectStarts": {
+            "type": "object",
+            "description": "Exact cumulative starts per named voice or bus. Zero asserts that a sound was not triggered.",
+            "minProperties": 1,
+            "maxProperties": 64,
+            "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 2147483647}
+          },
+          "windowMs": {"type": "number", "description": "Measurement window length in milliseconds. At most 512 windows.", "minimum": 10, "maximum": 150000}
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "verify",
+      "description": "Replay a scenario or inline changes and check window assertions. Writes reports under Saved only.",
+      "needs": "engine",
+      "writes": false,
+      "long": true,
+      "args": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "library": {
+            "type": "string",
+            "description": "Which library owns this sound.",
+            "minLength": 1,
+            "enum": [
+              "project",
+              "factory"
+            ],
+            "default": "project"
+          },
+          "id": {"type": "string", "description": "Stable .dsfx sound or instance ID from find.", "minLength": 1},
+          "mode": {
+            "type": "string",
+            "description": "One-shot uses the authored audition. Live takes control with initialState and durationMs.",
+            "minLength": 1,
+            "enum": [
+              "oneshot",
+              "live"
+            ],
+            "default": "oneshot"
+          },
+          "backend": {
+            "type": "string",
+            "description": "Select the offline audio generator. Both compares Core and MetaSound.",
+            "minLength": 1,
+            "enum": [
+              "core",
+              "metasound",
+              "both"
+            ],
+            "default": "core"
+          },
+          "sampleRate": {"type": "integer", "description": "Output sample rate in Hz.", "minimum": 8000, "maximum": 96000, "default": 48000},
+          "durationMs": {"type": "number", "description": "Duration in milliseconds. Required for live mode. Omit to render a one-shot to its natural end.", "exclusiveMinimum": 0, "maximum": 150000},
+          "initialState": {"type": "string", "description": "Initial external state for live mode only, e.g. idle.", "minLength": 1},
+          "inputs": {
+            "type": "object",
+            "description": "Named numeric inputs. Read describe for names, ranges and defaults.",
+            "maxProperties": 8,
+            "additionalProperties": {"type": "number"}
+          },
+          "compareInputs": {
+            "type": "object",
+            "description": "Additional initial overrides for a second, comparable run.",
+            "maxProperties": 8,
+            "additionalProperties": {"type": "number"},
+            "minProperties": 1
+          },
+          "changes": {
+            "type": "array",
+            "maxItems": 4096,
+            "description": "Strictly ascending timeline. Each item needs ms and values, clear, state or a final stop.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "ms": {"type": "number", "minimum": 0},
+                "values": {
+                  "type": "object",
+                  "maxProperties": 8,
+                  "additionalProperties": {"type": "number"}
+                },
+                "clear": {
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": {"type": "string", "minLength": 1}
+                },
+                "state": {"type": "string", "minLength": 1},
+                "stop": {"type": "boolean"}
+              },
+              "required": [
+                "ms"
+              ]
+            }
+          },
+          "expect": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 128,
+            "description": "Window assertions. Provide ms:[start,end] and at least one criterion. Use silent:true to require quiet.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "ms": {
+                  "type": "array",
+                  "items": {"type": "number", "minimum": 0},
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "minRmsDbfs": {"type": "number", "minimum": -180, "maximum": 0},
+                "maxRmsDbfs": {"type": "number", "minimum": -180, "maximum": 0},
+                "minPeakDbfs": {"type": "number", "minimum": -180, "maximum": 0},
+                "maxPeakDbfs": {"type": "number", "minimum": -180, "maximum": 0},
+                "leftOverRightDbMin": {"type": "number", "minimum": 0, "maximum": 180},
+                "rightOverLeftDbMin": {"type": "number", "minimum": 0, "maximum": 180},
+                "maxAbsDc": {"type": "number", "minimum": 0, "maximum": 1},
+                "minCorrelation": {"type": "number", "minimum": -1, "maximum": 1},
+                "maxCorrelation": {"type": "number", "minimum": -1, "maximum": 1},
+                "silent": {"type": "boolean"}
+              },
+              "required": [
+                "ms"
+              ]
+            }
+          },
+          "expectStarts": {
+            "type": "object",
+            "description": "Exact cumulative starts per named voice or bus. Zero asserts that a sound was not triggered.",
+            "minProperties": 1,
+            "maxProperties": 64,
+            "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 2147483647}
+          },
+          "windowMs": {"type": "number", "description": "Measurement window length in milliseconds. At most 512 windows.", "minimum": 10, "maximum": 150000},
+          "preset": {"type": "string", "description": "Built-in scenario basename in Resources/Scenarios.", "minLength": 1},
+          "scenario": {"type": "string", "description": "Project-relative JSON file within DSFX/.", "minLength": 1}
+        }
+      }
+    },
+    {
+      "name": "instance",
+      "description": "Create a project text instance of a definition, including the factory definition when needed.",
+      "needs": "engine",
+      "writes": true,
+      "long": true,
+      "args": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "library": {
+            "type": "string",
+            "description": "Which library owns this sound.",
+            "minLength": 1,
+            "enum": [
+              "project",
+              "factory"
+            ],
+            "default": "project"
+          },
+          "id": {"type": "string", "description": "Stable .dsfx sound or instance ID from find.", "minLength": 1},
+          "name": {"type": "string", "description": "New project instance ID.", "minLength": 1},
+          "inputs": {
+            "type": "object",
+            "description": "Named numeric inputs. Read describe for names, ranges and defaults.",
+            "maxProperties": 8,
+            "additionalProperties": {"type": "number"}
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "build",
+      "description": "Build or update the generated procedural MetaSound asset for one ID.",
+      "needs": "engine",
+      "writes": true,
+      "long": true,
+      "args": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "library": {
+            "type": "string",
+            "description": "Which library owns this sound.",
+            "minLength": 1,
+            "enum": [
+              "project",
+              "factory"
+            ],
+            "default": "project"
+          },
+          "id": {"type": "string", "description": "Stable .dsfx sound or instance ID from find.", "minLength": 1}
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "bake",
+      "description": "Render a fixed SoundWave asset and optionally create its MetaSound player.",
+      "needs": "engine",
+      "writes": true,
+      "long": true,
+      "args": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "library": {
+            "type": "string",
+            "description": "Which library owns this sound.",
+            "minLength": 1,
+            "enum": [
+              "project",
+              "factory"
+            ],
+            "default": "project"
+          },
+          "id": {"type": "string", "description": "Stable .dsfx sound or instance ID from find.", "minLength": 1},
+          "inputs": {
+            "type": "object",
+            "description": "Named numeric inputs. Read describe for names, ranges and defaults.",
+            "maxProperties": 8,
+            "additionalProperties": {"type": "number"}
+          },
+          "sampleRate": {"type": "integer", "description": "Output sample rate in Hz.", "minimum": 8000, "maximum": 96000, "default": 48000},
+          "variant": {"type": "string", "description": "Optional stable variant name to keep different outputs separate.", "minLength": 1},
+          "trimStartMs": {"type": "number", "description": "Trim the attack by this many milliseconds before preparing a loop.", "minimum": 0, "maximum": 120000},
+          "loopCrossfadeMs": {"type": "number", "description": "Blend the tail into the head over this many milliseconds for an ambient loop.", "minimum": 1, "maximum": 2000},
+          "player": {"type": "boolean", "description": "Also generate a MetaSound player for this Wave."},
+          "lowpassHz": {"type": "number", "description": "Set the initial low-pass cutoff in Hz when player is true.", "minimum": 20, "maximum": 20000}
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "import",
+      "description": "Import an existing project PCM WAV as a SoundWave and optionally generate its MetaSound player.",
+      "needs": "engine",
+      "writes": true,
+      "long": true,
+      "args": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "file": {"type": "string", "description": "Project-relative WAV below DSFX/Waves/, such as DSFX/Waves/rain.wav.", "minLength": 1},
+          "name": {"type": "string", "description": "Lower-case project sound ID for this import.", "minLength": 1},
+          "player": {"type": "boolean", "description": "Also create a MetaSound player."},
+          "lowpassHz": {"type": "number", "description": "Initial low-pass cutoff in Hz when player is true.", "minimum": 20, "maximum": 20000}
+        },
+        "required": [
+          "file",
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "wrap",
+      "description": "Build a MetaSound player around an existing project SoundWave.",
+      "needs": "engine",
+      "writes": true,
+      "long": true,
+      "args": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "wave": {"type": "string", "description": "Existing project SoundWave object path, e.g. /Game/Audio/Drop.Drop.", "minLength": 1},
+          "variant": {"type": "string", "description": "Optional stable variant name to keep different outputs separate.", "minLength": 1},
+          "lowpassHz": {"type": "number", "description": "Initial cutoff for the generated player's low-pass input, in Hz.", "minimum": 20, "maximum": 20000}
+        },
+        "required": [
+          "wave"
+        ]
+      }
+    },
+    {
+      "name": "compose",
+      "description": "Check a project cue that layers procedural and recorded sounds. Set validateOnly=false to write the generated cue asset.",
+      "needs": "engine",
+      "writes": true,
+      "long": true,
+      "args": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "file": {"type": "string", "description": "Project-relative JSON file in DSFX/Cues/.", "minLength": 1},
+          "validateOnly": {"type": "boolean", "description": "Omit or leave true to validate without writing. Set false explicitly to save.", "default": true}
+        },
+        "required": [
+          "file"
+        ]
+      }
+    },
+    {
+      "name": "profile",
+      "description": "Measure offline work for one sound, optionally alongside an existing SoundWave. Does not write assets.",
+      "needs": "engine",
+      "writes": false,
+      "long": true,
+      "args": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "library": {
+            "type": "string",
+            "description": "Which library owns this sound.",
+            "minLength": 1,
+            "enum": [
+              "project",
+              "factory"
+            ],
+            "default": "project"
+          },
+          "id": {"type": "string", "description": "Stable .dsfx sound or instance ID from find.", "minLength": 1},
+          "inputs": {
+            "type": "object",
+            "description": "Named numeric inputs. Read describe for names, ranges and defaults.",
+            "maxProperties": 8,
+            "additionalProperties": {"type": "number"}
+          },
+          "durationMs": {"type": "number", "exclusiveMinimum": 0, "maximum": 150000, "description": "Measurement window in milliseconds, at most 150000. Omit for a whole-sound comparison."},
+          "wave": {"type": "string", "description": "Existing project SoundWave object path, e.g. /Game/Audio/Drop.Drop.", "minLength": 1}
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "inspect",
+      "description": "Read playback state and recent completions in a running PIE world.",
+      "needs": "engine",
+      "writes": false,
+      "long": false,
+      "args": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "world": {"type": "string", "description": "Optional running PIE world selector. Omit when there is only one.", "minLength": 1},
+          "includeFinished": {"type": "boolean", "description": "Include recent terminal records."}
+        }
+      }
+    },
+    {
+      "name": "capture",
+      "description": "Start, stop or query PIE mix recording. Writes captures under Saved only.",
+      "needs": "engine",
+      "writes": false,
+      "long": false,
+      "args": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "world": {"type": "string", "description": "Optional running PIE world selector. Omit when there is only one.", "minLength": 1},
+          "op": {
+            "type": "string",
+            "description": "Recording operation.",
+            "minLength": 1,
+            "enum": [
+              "start",
+              "stop",
+              "status"
+            ]
+          },
+          "seconds": {"type": "number", "description": "Recording duration in seconds, only for op=start.", "minimum": 1, "maximum": 30},
+          "expect": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 128,
+            "description": "Only for op=stop. Provide ms:[start,end] and at least one criterion. Use silent:true to require quiet.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "ms": {
+                  "type": "array",
+                  "items": {"type": "number", "minimum": 0},
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "minRmsDbfs": {"type": "number", "minimum": -180, "maximum": 0},
+                "maxRmsDbfs": {"type": "number", "minimum": -180, "maximum": 0},
+                "minPeakDbfs": {"type": "number", "minimum": -180, "maximum": 0},
+                "maxPeakDbfs": {"type": "number", "minimum": -180, "maximum": 0},
+                "leftOverRightDbMin": {"type": "number", "minimum": 0, "maximum": 180},
+                "rightOverLeftDbMin": {"type": "number", "minimum": 0, "maximum": 180},
+                "maxAbsDc": {"type": "number", "minimum": 0, "maximum": 1},
+                "minCorrelation": {"type": "number", "minimum": -1, "maximum": 1},
+                "maxCorrelation": {"type": "number", "minimum": -1, "maximum": 1},
+                "silent": {"type": "boolean"}
+              },
+              "required": [
+                "ms"
+              ]
+            }
+          },
+          "windowMs": {"type": "number", "description": "Measurement window in milliseconds, only for op=stop. At most 512 windows.", "minimum": 10, "maximum": 150000}
+        },
+        "required": [
+          "op"
+        ]
+      }
+    }
+  ]
+}

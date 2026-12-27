@@ -1,5 +1,6 @@
 #include "DreamSFXGraphAssetsCommandlet.h"
 #include "Audio.h"
+#include "Agent/DreamSFXAgentInternal.h"
 #include "Dom/JsonObject.h"
 #include "DreamSFXGraphAsset.h"
 #include "DreamSFXGraphInstance.h"
@@ -15,9 +16,9 @@
 
 namespace
 {
-    constexpr int32 SampleRate = 48000;
-    constexpr int32 Channels = 2;
-    constexpr float SilenceThreshold = 1.e-5f;
+    constexpr int32 AuditionSampleRate = 48000;
+    constexpr int32 AuditionChannels = 2;
+    constexpr float AuditionSilenceThreshold = 1.e-5f;
 
     struct FSoundResult
     {
@@ -49,27 +50,7 @@ namespace
         if (!AssetPath.IsEmpty()) Value->SetStringField(TEXT("assetPath"), AssetPath);
         if (Render) Value->SetObjectField(TEXT("render"), Render);
 
-        if (const auto Graph = Document.GetGraph())
-        {
-            const FString Package = DreamSFX::V2::GraphPackageName(Graph->Id);
-            Value->SetStringField(TEXT("targetAssetPath"), Package + TEXT(".") + FPackageName::GetLongPackageAssetName(Package));
-            Value->SetNumberField(TEXT("previewSeconds"), Graph->DurationSeconds);
-            if (Document.IsInstance()) Value->SetStringField(TEXT("definitionId"), Document.ParentName());
-            TArray<TSharedPtr<FJsonValue>> Inputs;
-            for (const auto& Input : Graph->Inputs)
-            {
-                auto Description = MakeShared<FJsonObject>();
-                Description->SetStringField(TEXT("name"), Input.Name.ToString());
-                Description->SetNumberField(TEXT("minimum"), Input.Minimum);
-                Description->SetNumberField(TEXT("maximum"), Input.Maximum);
-                Description->SetNumberField(TEXT("default"), Input.Default);
-                Inputs.Add(MakeShared<FJsonValueObject>(Description));
-            }
-            Value->SetArrayField(TEXT("inputs"), Inputs);
-            TArray<TSharedPtr<FJsonValue>> States;
-            for (FName State : Graph->StateNames) States.Add(MakeShared<FJsonValueString>(State.ToString()));
-            Value->SetArrayField(TEXT("states"), States);
-        }
+        DreamSFX::Agent::AddGraphFacts(Document, Value);
 
         TArray<TSharedPtr<FJsonValue>> Issues;
         for (const auto& Issue : Diagnostics)
@@ -91,7 +72,7 @@ namespace
         DreamSFX::V2::FGraphInstance Instance;
         const auto Graph = Result.Document.GetGraph();
         FString Error;
-        if (!Instance.Prepare(Graph, SampleRate, Error))
+        if (!Instance.Prepare(Graph, AuditionSampleRate, Error))
         {
             Result.Fail({{}, TEXT("DSFX230"), Error});
             return;
@@ -100,22 +81,24 @@ namespace
         constexpr int32 BlockFrames = 256;
         const int32 Limit = static_cast<int32>(Instance.GetLengthFrames());
         TArray<int16> PCM;
-        PCM.Reserve(Limit * Channels);
+        PCM.Reserve(Limit * AuditionChannels);
         int32 Frames = 0;
         int32 ClippedSamples = 0;
         double Energy = 0;
+        double ChannelEnergy[AuditionChannels] = {};
         float Peak = 0;
         while (!Instance.IsFinished() && Frames < Limit)
         {
-            float Block[BlockFrames * Channels];
+            float Block[BlockFrames * AuditionChannels];
             const int32 Used = Instance.Render(Block, FMath::Min(BlockFrames, Limit - Frames));
-            for (int32 Index = 0; Index < Used * Channels; ++Index)
+            for (int32 Index = 0; Index < Used * AuditionChannels; ++Index)
             {
                 const float Sample = Block[Index];
                 const float Magnitude = FMath::Abs(Sample);
                 Peak = FMath::Max(Peak, Magnitude);
                 ClippedSamples += Magnitude > 1.f;
                 Energy += double(Sample) * Sample;
+                ChannelEnergy[Index % AuditionChannels] += double(Sample) * Sample;
                 const float Bounded = FMath::Clamp(Sample, -1.f, 1.f);
                 PCM.Add(int16(FMath::RoundToInt(Bounded * (Bounded < 0 ? 32768.f : 32767.f))));
             }
@@ -123,15 +106,17 @@ namespace
             if (Used == 0) break;
         }
 
-        const bool bSilent = Peak <= SilenceThreshold;
+        const bool bSilent = Peak <= AuditionSilenceThreshold;
         auto Metrics = MakeShared<FJsonObject>();
         Metrics->SetStringField(TEXT("backend"), TEXT("DreamSFXCore"));
-        Metrics->SetNumberField(TEXT("sampleRate"), SampleRate);
-        Metrics->SetNumberField(TEXT("channels"), Channels);
+        Metrics->SetNumberField(TEXT("sampleRate"), AuditionSampleRate);
+        Metrics->SetNumberField(TEXT("channels"), AuditionChannels);
         Metrics->SetNumberField(TEXT("frames"), Frames);
-        Metrics->SetNumberField(TEXT("durationSeconds"), double(Frames) / SampleRate);
+        Metrics->SetNumberField(TEXT("durationSeconds"), double(Frames) / AuditionSampleRate);
         Metrics->SetNumberField(TEXT("peak"), Peak);
         Metrics->SetNumberField(TEXT("rms"), PCM.IsEmpty() ? 0. : FMath::Sqrt(Energy / PCM.Num()));
+        Metrics->SetNumberField(TEXT("rmsLeft"), Frames > 0 ? FMath::Sqrt(ChannelEnergy[0] / Frames) : 0.);
+        Metrics->SetNumberField(TEXT("rmsRight"), Frames > 0 ? FMath::Sqrt(ChannelEnergy[1] / Frames) : 0.);
         Metrics->SetNumberField(TEXT("clippedSamples"), ClippedSamples);
         Metrics->SetBoolField(TEXT("silent"), bSilent);
         Result.Render = Metrics;
@@ -145,7 +130,7 @@ namespace
             const FString Name = FPackageName::GetLongPackageAssetName(DreamSFX::V2::GraphPackageName(Graph->Id));
             const FString WavPath = Directory / (Name + TEXT(".wav"));
             TArray<uint8> Wav;
-            SerializeWaveFile(Wav, reinterpret_cast<const uint8*>(PCM.GetData()), PCM.Num() * sizeof(int16), Channels, SampleRate);
+            SerializeWaveFile(Wav, reinterpret_cast<const uint8*>(PCM.GetData()), PCM.Num() * sizeof(int16), AuditionChannels, AuditionSampleRate);
             if (FFileHelper::SaveArrayToFile(Wav, *WavPath)) Metrics->SetStringField(TEXT("wavPath"), WavPath);
             else Result.Fail({WavPath, TEXT("DSFX234"), TEXT("Cannot write audition WAV")});
         }

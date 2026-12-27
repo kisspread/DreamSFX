@@ -1,0 +1,373 @@
+{
+  "small_magic.mario1up": { "description": "奖励 reward · retro", "mode": "oneshot" },
+  "small_magic.mariobump": { "description": "碰撞 bump · retro", "mode": "oneshot" },
+  "small_magic.mariocoin": { "description": "金币 coin · retro", "mode": "oneshot" },
+  "small_magic.marioflag": { "description": "过关 finish · retro", "mode": "oneshot" },
+  "small_magic.mariojump": { "description": "跳跃 jump · retro", "mode": "oneshot" },
+  "small_magic.mariopowerup": { "description": "强化 power up · retro", "mode": "oneshot" },
+  "small_magic.pacwaka": { "description": "移动 movement · retro", "mode": "oneshot" },
+  "small_magic.tetristheme": { "description": "主题 theme · retro", "mode": "oneshot" },
+  "small_magic.xpstartup": { "description": "启动 startup · retro", "mode": "oneshot" },
+  "small_magic.zeldasecret": { "description": "发现 discovery · retro", "mode": "oneshot" },
+  "abyssal.bubbles": {
+    "description": "深潜气泡与水下破裂 underwater bubbles",
+    "mode": "oneshot"
+  },
+  "abyssal.chimes": {
+    "description": "水下铃声与泛音 underwater chimes",
+    "mode": "oneshot"
+  },
+  "abyssal.drone": {
+    "description": "深海持续低音 underwater drone",
+    "mode": "oneshot"
+  },
+  "abyssal.rumble": {
+    "description": "海床低频轰鸣 seabed rumble",
+    "mode": "oneshot"
+  },
+  "abyssal.rush": {
+    "description": "深潜冲刺水流与速度 underwater rush speed",
+    "mode": "oneshot"
+  },
+  "abyssal.wash": {
+    "description": "水面浪涌随深度变化 ocean waves depth",
+    "mode": "oneshot",
+    "units": {
+      "depthM": "m"
+    }
+  },
+  "abyssal.whale": {
+    "description": "远处鲸鸣 whale call",
+    "mode": "oneshot"
+  },
+  "abyssal.bubblesnow": {
+    "description": "近处气泡破裂 bubble burst",
+    "mode": "oneshot"
+  },
+  "abyssal.chimesnow": {
+    "description": "短铃声 chime accent",
+    "mode": "oneshot"
+  },
+  "abyssal.fulldive": {
+    "description": "完整深潜场景 full underwater dive",
+    "mode": "oneshot"
+  },
+  "abyssal.risedive": {
+    "description": "上浮与下潜 vertical dive",
+    "mode": "oneshot"
+  },
+  "abyssal.sprint": {
+    "description": "短途加速游动 underwater sprint",
+    "mode": "oneshot"
+  },
+  "abyssal.whalenow": {
+    "description": "单次鲸鸣 whale call",
+    "mode": "oneshot"
+  },
+  "duskward.bubbles": {
+    "description": "气泡层 bubbles",
+    "mode": "live",
+    "initialState": "idle",
+    "units": {
+      "gainDb": "dB"
+    }
+  },
+  "duskward.chimes": {
+    "description": "风铃层 chimes",
+    "mode": "live",
+    "initialState": "idle",
+    "units": {
+      "gainDb": "dB"
+    }
+  },
+  "duskward.crickets": {
+    "description": "蟋蟀虫鸣层 crickets",
+    "mode": "live",
+    "initialState": "idle",
+    "units": {
+      "gainDb": "dB"
+    }
+  },
+  "duskward.daypad": {
+    "description": "白天环境铺底 day",
+    "mode": "live",
+    "initialState": "idle",
+    "units": {
+      "gainDb": "dB"
+    }
+  },
+  "duskward.evepad": {
+    "description": "黄昏环境铺底 dusk",
+    "mode": "live",
+    "initialState": "idle",
+    "units": {
+      "gainDb": "dB"
+    }
+  },
+  "duskward.hum": {
+    "description": "低鸣层 hum",
+    "mode": "live",
+    "initialState": "idle",
+    "units": {
+      "gainDb": "dB"
+    }
+  },
+  "duskward.leaves": {
+    "description": "枝叶沙沙声 leaves",
+    "mode": "live",
+    "initialState": "idle",
+    "units": {
+      "gainDb": "dB"
+    }
+  },
+  "duskward.rush": {
+    "description": "冲刺气流 air rush",
+    "mode": "live",
+    "initialState": "idle",
+    "units": {
+      "gainDb": "dB"
+    }
+  },
+  "duskward.water": {
+    "description": "持续流水环境与引水渠 aqueduct water ambience",
+    "mode": "live",
+    "initialState": "idle",
+    "units": {
+      "gainDb": "dB"
+    }
+  },
+  "duskward.wind": {
+    "description": "持续环境风声随速度变化 wind speed",
+    "mode": "live",
+    "initialState": "idle",
+    "units": {
+      "gainDb": "dB"
+    }
+  },
+  "duskward.tour": {
+    "description": "昼暮十层环境声景，输入高度、速度与地形。day and dusk ambience",
+    "mode": "live",
+    "initialState": "idle",
+    "units": {
+      "gainDb": "dB"
+    }
+  },
+  "benchmark.sine_confirm_soft": {
+    "description": "轻柔菜单确认音，点击、成功提示。soft UI menu confirm click",
+    "mode": "oneshot",
+    "units": {
+      "transposeBy": "semitones"
+    }
+  },
+  "benchmark.oneshot_coin": {
+    "description": "拾取金币和奖励提示 coin pickup reward",
+    "mode": "oneshot",
+    "units": {
+      "brightnessHz": "Hz"
+    }
+  },
+  "benchmark.oneshot_explosion": {
+    "description": "短爆炸与冲击 explosion impact",
+    "mode": "oneshot",
+    "units": {
+      "brightnessHz": "Hz"
+    }
+  },
+  "benchmark.noise_wind_gust": {
+    "description": "阵风风噪 gust wind",
+    "mode": "oneshot"
+  },
+  "benchmark.noise_steady": {
+    "description": "稳定噪声滤波示例 filtered noise",
+    "mode": "oneshot"
+  },
+  "benchmark.retro_crickets": {
+    "description": "复古蟋蟀虫鸣 retro crickets",
+    "mode": "oneshot"
+  },
+  "benchmark.retro_square": {
+    "description": "复古方波 retro pulse",
+    "mode": "oneshot",
+    "units": {
+      "transposeBy": "semitones"
+    }
+  },
+  "benchmark.piano_sustain": {
+    "description": "钢琴延音踏板 piano sustain",
+    "mode": "oneshot"
+  },
+  "benchmark.piano_small_clock": {
+    "description": "钢琴时钟 piano clock",
+    "mode": "oneshot"
+  },
+  "benchmark.musicbox_single": {
+    "description": "单个八音盒音色 music box",
+    "mode": "oneshot"
+  },
+  "benchmark.musicbox_small_clock": {
+    "description": "八音盒时钟 music box clock",
+    "mode": "oneshot",
+    "units": {
+      "transposeBy": "semitones"
+    }
+  },
+  "benchmark.blast_full_opening": {
+    "description": "蓄力爆炸前段 charge opening",
+    "mode": "oneshot"
+  },
+  "dwarf.clickkey": {
+    "description": "机械按键点击 key click",
+    "mode": "oneshot"
+  },
+  "dwarf.clicklever": {
+    "description": "拉杆开关 lever click",
+    "mode": "oneshot"
+  },
+  "dwarf.clickstomp": {
+    "description": "踩踏式开关 stomp",
+    "mode": "oneshot"
+  },
+  "dwarf.clickthud": {
+    "description": "按钮闷响 mechanical button thud",
+    "mode": "oneshot"
+  },
+  "dwarf.clicktick": {
+    "description": "按钮轻响 button tick",
+    "mode": "oneshot"
+  },
+  "dwarf.furnace": {
+    "description": "熔炉燃烧与冷却 furnace cooling",
+    "mode": "oneshot"
+  },
+  "dwarf.gearfar": {
+    "description": "远处齿轮机械声 distant gears",
+    "mode": "live",
+    "initialState": "turning"
+  },
+  "dwarf.gearmesh": {
+    "description": "齿轮咬合旋转与减速 gear mesh",
+    "mode": "live",
+    "initialState": "turning"
+  },
+  "dwarf.gearroll": {
+    "description": "齿轮滚动 gear roll",
+    "mode": "live",
+    "initialState": "turning"
+  },
+  "small_magic.blastfull": {
+    "description": "蓄力、取消、坠落、爆炸冲击波与耳鸣 charge cancel explosion shockwave",
+    "mode": "live",
+    "initialState": "gather",
+    "spatial": "graph"
+  },
+  "small_magic.blazenear": {
+    "description": "近处持续火焰燃烧 fire burning",
+    "mode": "live",
+    "initialState": "burning"
+  },
+  "small_magic.fireball": {
+    "description": "火球发射和落地冲击 fireball launch impact",
+    "mode": "oneshot"
+  },
+  "small_magic.flamegather": {
+    "description": "火焰聚集 flame charge",
+    "mode": "oneshot"
+  },
+  "small_magic.frostglass": {
+    "description": "冰晶玻璃 frost glass",
+    "mode": "oneshot"
+  },
+  "small_magic.frostpour": {
+    "description": "冰霜浇注 frost pour",
+    "mode": "oneshot"
+  },
+  "small_magic.growthpour": {
+    "description": "生长魔法 growth",
+    "mode": "oneshot"
+  },
+  "small_magic.portalblink": {
+    "description": "传送闪烁 portal blink",
+    "mode": "oneshot"
+  },
+  "small_magic.stardustspell": {
+    "description": "星尘魔法 stardust",
+    "mode": "oneshot"
+  },
+  "small_magic.switchswish": {
+    "description": "快速切换挥动 swish",
+    "mode": "oneshot"
+  },
+  "small_magic.windgather": {
+    "description": "风力聚集 gather wind",
+    "mode": "oneshot"
+  },
+  "small_magic.windthrow": {
+    "description": "投出风刃 wind throw",
+    "mode": "oneshot"
+  },
+  "small_magic.holefull": {
+    "description": "奇点展开、闭合与爆发 singularity",
+    "mode": "oneshot"
+  },
+  "small_magic.timestop": {
+    "description": "时间停止与倒流 time stop rewind",
+    "mode": "oneshot"
+  },
+  "small_magic.twisterplain": {
+    "description": "持续龙卷风 tornado",
+    "mode": "oneshot"
+  },
+  "small_magic.twisterfire": {
+    "description": "火焰龙卷风 fire tornado",
+    "mode": "oneshot"
+  },
+  "small_magic.twisterfrost": {
+    "description": "冰霜龙卷风 frost tornado",
+    "mode": "oneshot"
+  },
+  "small_magic.lightningstrike": {
+    "description": "闪电雷击 lightning",
+    "mode": "oneshot"
+  },
+  "small_magic.rainonlake": {
+    "description": "雨落湖面 lake rain",
+    "mode": "oneshot"
+  },
+  "small_magic.ambience": {
+    "description": "草地持续环境风声 meadow ambience",
+    "mode": "live",
+    "initialState": "idle"
+  },
+  "small_magic.bubblesunder": {
+    "description": "水下气泡 underwater bubbles",
+    "mode": "oneshot"
+  },
+  "small_magic.chestopen": {
+    "description": "开宝箱 chest open",
+    "mode": "oneshot"
+  },
+  "small_magic.coinshower": {
+    "description": "金币散落 coin shower",
+    "mode": "oneshot"
+  },
+  "small_magic.steps": {
+    "description": "脚步声 footsteps",
+    "mode": "oneshot"
+  },
+  "small_magic.treeshake": {
+    "description": "摇树与树叶摩擦 tree shake leaves",
+    "mode": "oneshot"
+  },
+  "architecture.stone_gate": {
+    "description": "石门开启、摩擦与撞击 stone gate friction",
+    "mode": "oneshot"
+  },
+  "music.lantern_duet": {
+    "description": "钢琴与八音盒 duet",
+    "mode": "oneshot"
+  },
+  "music.shattered_box": {
+    "description": "破碎八音盒 shattered box",
+    "mode": "oneshot"
+  }
+}

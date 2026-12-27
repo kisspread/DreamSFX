@@ -1,3 +1,4 @@
+#include "DreamSFXGraphAsset.h"
 #include "DreamSFXGraphInstance.h"
 #include "DreamSFXMetaSoundCapture.h"
 #include "DreamSFXSoundDocument.h"
